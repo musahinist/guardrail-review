@@ -44,36 +44,31 @@ export async function getBestAvailableModel(preferredModel: string = "ornith:35b
 }
 
 /**
- * Sends the review prompt to Ollama and streams the response back token by token.
+ * Helper to communicate with Ollama and stream responses.
  */
-export async function generateReviewStream(
-  prompt: string,
-  modelName: string,
-  contextSize: number,
-  onToken: (token: string) => void
-): Promise<string> {
+async function streamChat(options: {
+  systemPrompt: string;
+  userPrompt: string;
+  modelName: string;
+  contextSize: number;
+  onToken: (token: string) => void;
+  errorContext: string;
+}): Promise<string> {
   try {
     const response = await ollama.chat({
-      model: modelName,
+      model: options.modelName,
       messages: [
         {
           role: "system",
-          content: `You are an expert senior software engineer and security reviewer.
-Your goal is to perform a strict code review on the provided git changes (diff) and report issues.
-
-Follow these rules:
-1. Focus on structural correctness, logic bugs, security flaws, performance issues, and API signature breaks.
-2. Use the provided Codebase Context (caller references and symbol definitions fetched from the codebase graph) to check if other parts of the project will break due to these changes.
-3. Be direct, concise, and highly technical. Skip long introductory or concluding text.
-4. Format your feedback in clean Markdown using headings, code blocks, and bullet points. Use emojis for warning/tip severity.`
+          content: options.systemPrompt
         },
         {
           role: "user",
-          content: prompt
+          content: options.userPrompt
         }
       ],
       options: {
-        num_ctx: contextSize
+        num_ctx: options.contextSize
       },
       stream: true
     });
@@ -84,7 +79,7 @@ Follow these rules:
         const token = chunk.message?.content ?? "";
         if (!token) continue;
         chunks.push(token);
-        onToken(token);
+        options.onToken(token);
       }
       return chunks.join("");
     } catch (streamError: any) {
@@ -96,10 +91,38 @@ Follow these rules:
     }
   } catch (error: any) {
     if (error.message?.includes("context_length_exceeded")) {
-      throw new Error("Ollama bağlam boyutu aşıldı (context length exceeded). Lütfen --context parametresiyle bağlam boyutunu artırın veya --staged kullanarak daha küçük kod değişikliklerini gözden geçirin.");
+      throw new Error(`Ollama ${options.errorContext} bağlam boyutu aşıldı (context length exceeded). Lütfen --context parametresiyle bağlam boyutunu artırın veya --staged kullanarak daha küçük kod değişikliklerini gözden geçirin.`);
     }
-    throw new Error(`Ollama inference failed: ${error.message}`);
+    throw new Error(`Ollama ${options.errorContext.toLowerCase()} inference failed: ${error.message}`);
   }
+}
+
+/**
+ * Sends the review prompt to Ollama and streams the response back token by token.
+ */
+export async function generateReviewStream(
+  prompt: string,
+  modelName: string,
+  contextSize: number,
+  onToken: (token: string) => void
+): Promise<string> {
+  const systemPrompt = `You are an expert senior software engineer and security reviewer.
+Your goal is to perform a strict code review on the provided git changes (diff) and report issues.
+
+Follow these rules:
+1. Focus on structural correctness, logic bugs, security flaws, performance issues, and API signature breaks.
+2. Use the provided Codebase Context (caller references and symbol definitions fetched from the codebase graph) to check if other parts of the project will break due to these changes.
+3. Be direct, concise, and highly technical. Skip long introductory or concluding text.
+4. Format your feedback in clean Markdown using headings, code blocks, and bullet points. Use emojis for warning/tip severity.`;
+
+  return streamChat({
+    systemPrompt,
+    userPrompt: prompt,
+    modelName,
+    contextSize,
+    onToken,
+    errorContext: "Gözden Geçirme"
+  });
 }
 
 /**
@@ -112,13 +135,7 @@ export async function generateCriticStream(
   contextSize: number,
   onToken: (token: string) => void
 ): Promise<string> {
-  try {
-    const response = await ollama.chat({
-      model: modelName,
-      messages: [
-        {
-          role: "system",
-          content: `You are the Chef (Critic/Verifier) of an agentic code review pipeline.
+  const systemPrompt = `You are the Chef (Critic/Verifier) of an agentic code review pipeline.
 Your job is to strictly challenge, audit, and refine a draft code review report.
 You must review the draft findings against the Git Diff, the Codebase Context, and the Static Analysis compiler output.
 
@@ -126,40 +143,15 @@ Follow these rules:
 1. Identify and remove any False Positives in the draft report (e.g. incorrect line numbers, misunderstood logic flows, false compiler assumptions, or warnings about correctly implemented patterns).
 2. Cross-reference any static analysis compiler errors with the draft report. Ensure compilation failures are clearly highlighted.
 3. Be skeptical, highly technical, and direct. Keep only real, confirmed issues.
-4. Format the final output in clean Markdown using headings, tables, and code blocks.`
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      options: {
-        num_ctx: contextSize
-      },
-      stream: true
-    });
-    
-    const chunks: string[] = [];
-    try {
-      for await (const chunk of response) {
-        const token = chunk.message?.content ?? "";
-        if (!token) continue;
-        chunks.push(token);
-        onToken(token);
-      }
-      return chunks.join("");
-    } catch (streamError: any) {
-      if (chunks.length > 0) {
-        console.warn(`\n[Ollama] Warning: Stream interrupted mid-generation: ${streamError.message}. Returning partial response.`);
-        return chunks.join("");
-      }
-      throw streamError;
-    }
-  } catch (error: any) {
-    if (error.message?.includes("context_length_exceeded")) {
-      throw new Error("Ollama Critic bağlam boyutu aşıldı (context length exceeded). Lütfen --context parametresiyle bağlam boyutunu artırın veya --staged kullanarak daha küçük kod değişikliklerini gözden geçirin.");
-    }
-    throw new Error(`Ollama critic inference failed: ${error.message}`);
-  }
+4. Format the final output in clean Markdown using headings, tables, and code blocks.`;
+
+  return streamChat({
+    systemPrompt,
+    userPrompt: prompt,
+    modelName,
+    contextSize,
+    onToken,
+    errorContext: "Critic"
+  });
 }
 

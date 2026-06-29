@@ -103,8 +103,8 @@ export class McpClientHelper {
             context.definition = textContent;
           }
         }
-      } catch (e) {
-        // Snippet fetch might fail if qualified name isn't fully matched, ignore
+      } catch (e: any) {
+        console.warn(`[MCP] Warning: Failed to fetch code snippet for symbol '${symbolName}': ${e.message}`);
       }
 
       // 2. Trace callers (what calls this symbol)
@@ -164,8 +164,8 @@ export class McpClientHelper {
             }
           }
         }
-      } catch (e) {
-        // Trace might fail or return empty, ignore
+      } catch (e: any) {
+        console.warn(`[MCP] Warning: Failed to trace path for symbol '${symbolName}': ${e.message}`);
       }
 
       return context;

@@ -33,6 +33,7 @@ function runStaticAnalysis(): string {
     }
 
     // 2. Fallback to global tsc if local binary is not directly accessible
+    console.warn(pc.yellow(`[Static Analysis] Warning: Local node_modules/.bin/tsc not found. Falling back to global 'tsc' which may result in a TypeScript version mismatch.`));
     try {
       const output = execFileSync("tsc", ["--noEmit"], { encoding: "utf-8" });
       return output.trim() || "No compilation errors found.";
@@ -67,8 +68,8 @@ function extractSymbolNames(diff: string): string[] {
   ];
 
   for (const line of lines) {
-    // Only scan added/modified lines to avoid querying unchanged context symbols
-    if (line.startsWith("+") && !line.startsWith("+++")) {
+    // Only scan added/removed/modified lines to capture renames and avoid querying unchanged context symbols
+    if ((line.startsWith("+") && !line.startsWith("+++")) || (line.startsWith("-") && !line.startsWith("---"))) {
       for (const pattern of patterns) {
         const match = line.match(pattern);
         if (match && match[1]) {
@@ -90,6 +91,7 @@ async function pool<T, R>(items: T[], concurrency: number, fn: (item: T) => Prom
   
   const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
     while (index < items.length) {
+      // index++ is safe here because JS event loop guarantees synchronous execution before next await.
       const myIndex = index++;
       results[myIndex] = await fn(items[myIndex]);
     }
@@ -129,7 +131,7 @@ export async function runReview(options: {
 
   const contextSize = options.contextSize || 32768;
   const limit = Math.floor(contextSize * 0.85);
-  const maxChars = Math.floor(limit * 3); // Conservative ratio: 1 token = 3 characters (safe for mixed/multi-byte text)
+  const maxChars = Math.floor(limit * 3.0); // Conservative estimate: 1 token ≈ 3 characters. A floor of 3.0-3.5 balances context window usage against overflow risks.
 
   // Build the review prompt parts (adding compilation output if present)
   let diffPart = `# Git Changes (Diff)\n\n`;
@@ -209,12 +211,16 @@ export async function runReview(options: {
 
   let currentLength = getPromptLength(mcpPart, saPart);
   if (currentLength > maxChars) {
-    console.warn(pc.yellow(`[Reviewer] Warning: Prompt size (${Math.ceil(currentLength / 3)} tokens) exceeds 85% of context size (${limit} tokens). Truncating MCP context to fit.`));
+    console.warn(pc.yellow(`[Reviewer] Warning: Prompt size (${Math.ceil(currentLength / 2.5)} tokens) exceeds 85% of context size (${limit} tokens). Truncating MCP context to fit.`));
     
-    // 1. Truncate MCP context first (halve it repeatedly until it fits or is empty)
-    while (mcpPart.length > 50 && getPromptLength(mcpPart, saPart) > maxChars) {
-      mcpPart = mcpPart.substring(0, Math.floor(mcpPart.length / 2));
+    // 1. Truncate MCP context first by discarding bottom lines to preserve layout structural integrity
+    const lines = mcpPart.split("\n");
+    let mcpJoined = mcpPart;
+    while (lines.length > 2 && getPromptLength(mcpJoined, saPart) > maxChars) {
+      lines.splice(Math.floor(lines.length * 0.75)); // Discard bottom 25% of lines
+      mcpJoined = lines.join("\n");
     }
+    mcpPart = mcpJoined;
     if (mcpPart) {
       mcpPart += "\n... [MCP Context Truncated due to Context Limit] ...\n";
     }
@@ -224,10 +230,14 @@ export async function runReview(options: {
   if (currentLength > maxChars) {
     console.warn(pc.yellow(`[Reviewer] Warning: Prompt size still exceeds limit. Truncating static analysis output.`));
     
-    // 2. Truncate static analysis output
-    while (saPart.length > 50 && getPromptLength(mcpPart, saPart) > maxChars) {
-      saPart = saPart.substring(0, Math.floor(saPart.length / 2));
+    // 2. Truncate static analysis output by discarding bottom lines to preserve layout structural integrity
+    const lines = saPart.split("\n");
+    let saJoined = saPart;
+    while (lines.length > 2 && getPromptLength(mcpPart, saJoined) > maxChars) {
+      lines.splice(Math.floor(lines.length * 0.75)); // Discard bottom 25% of lines
+      saJoined = lines.join("\n");
     }
+    saPart = saJoined;
     if (saPart) {
       saPart += "\n... [Static Analysis Output Truncated] ...\n";
     }

@@ -26,12 +26,13 @@ function parseAddedLines(fileDiff: string): number[] {
         console.info(`[Git] Skipping malformed hunk header: "${line}"`);
       }
     } else if (hasValidHunk && currentNewLineNum > 0) {
-      if (line.startsWith("+") && !line.startsWith("+++")) {
+      if (line.startsWith("+")) {
         addedLines.push(currentNewLineNum);
         currentNewLineNum++;
-      } else if (line.startsWith("-") && !line.startsWith("---")) {
+      } else if (line.startsWith("-")) {
         // Line removed (doesn't increment line number in the new file)
-      } else if (!line.startsWith("---") && !line.startsWith("+++") && !line.startsWith("index")) {
+      } else if (!line.startsWith("\\")) {
+        // Context line (starts with space or is empty). Increment new line counter.
         currentNewLineNum++;
       }
     }
@@ -81,9 +82,7 @@ export function getGitDiff(targetBranch: string = "main", onlyStaged: boolean = 
       return [];
     }
 
-    const files = filesOutput.split("\0").filter(Boolean).map(f => 
-      f.replace(/\\n/g, "\n").replace(/\\040/g, " ").replace(/\\011/g, "\t").replace(/\\"/g, '"')
-    );
+    const files = filesOutput.split("\0").filter(Boolean);
     if (files.length === 0) {
       return [];
     }
@@ -127,12 +126,20 @@ export function getGitDiff(targetBranch: string = "main", onlyStaged: boolean = 
           currentDiffLines.push(line);
         }
         if (line.startsWith("+++ b/")) {
-          // Unescape git's octal space encoding to match raw --name-only filepaths
-          currentFilepath = line.substring(6).replace(/\\040/g, " ");
+          // Unescape git's octal/escaped encodings to match raw --name-only filepaths
+          currentFilepath = line.substring(6).replace(/\\([0-7]{3}|[nrtbfv\\"'])/g, (m, p1) => {
+            if (/^[0-7]{3}$/.test(p1)) return String.fromCharCode(parseInt(p1, 8));
+            const escapes: Record<string, string> = { 'n': '\n', 'r': '\r', 't': '\t', 'b': '\b', 'f': '\f', 'v': '\v', '\\': '\\', '"': '"', "'": "'" };
+            return escapes[p1] || m;
+          });
         } else if (line.startsWith("+++ \"b/")) {
           const match = line.match(/^\+\+\+\s+"?b\/(.*?)"?$/);
           if (match) {
-            currentFilepath = match[1].replace(/\\040/g, " ").replace(/\\"/g, '"');
+            currentFilepath = match[1].replace(/\\([0-7]{3}|[nrtbfv\\"'])/g, (m, p1) => {
+              if (/^[0-7]{3}$/.test(p1)) return String.fromCharCode(parseInt(p1, 8));
+              const escapes: Record<string, string> = { 'n': '\n', 'r': '\r', 't': '\t', 'b': '\b', 'f': '\f', 'v': '\v', '\\': '\\', '"': '"', "'": "'" };
+              return escapes[p1] || m;
+            });
           }
         }
       }
