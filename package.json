@@ -1,0 +1,24 @@
+{
+  "name": "local-code-reviewer",
+  "version": "1.0.0",
+  "description": "Local Code Reviewer CLI using codebase-memory-mcp and Ornith-35B",
+  "type": "module",
+  "main": "dist/cli.js",
+  "bin": {
+    "local-review": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.1",
+    "commander": "^12.1.0",
+    "ollama": "^0.5.12",
+    "picocolors": "^1.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "typescript": "^5.5.2"
+  }
+}

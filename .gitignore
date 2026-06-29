@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.review_report.md
+.DS_Store
+*.log
+package-lock.json
