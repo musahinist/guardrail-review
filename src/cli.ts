@@ -63,7 +63,8 @@ program
       }
       const resolvedParentDir = current ? fs.realpathSync(current) : "";
       
-      if (!resolvedParentDir || !resolvedParentDir.startsWith(resolvedCwd)) {
+      const relative = path.relative(resolvedCwd, resolvedParentDir);
+      if (!resolvedParentDir || relative.startsWith("..")) {
         throw new Error("Güvenlik Hatası: Rapor çıktısı sadece proje dizini içerisinde bir konuma kaydedilebilir.");
       }
       

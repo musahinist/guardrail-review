@@ -11,7 +11,8 @@ export async function getBestAvailableModel(preferredModel: string = "ornith:35b
     
     // Clean tag comparison (strips :latest and common Ollama quantization tags)
     const cleanTagName = (name: string) => {
-      return name.replace(/:latest$/, "").replace(/-(?:q\d_[a-z0-9_]+|f\d+|int\d+|gguf)$/i, "");
+      return name.replace(/:(?:latest)?$/, "")
+                 .replace(/[-_.](?:q\d[a-z0-9_]*|f\d+|int\d+|gguf)$/i, "");
     };
     const cleanPreferred = cleanTagName(preferredModel);
 
@@ -143,7 +144,13 @@ Follow these rules:
 1. Identify and remove any False Positives in the draft report (e.g. incorrect line numbers, misunderstood logic flows, false compiler assumptions, or warnings about correctly implemented patterns).
 2. Cross-reference any static analysis compiler errors with the draft report. Ensure compilation failures are clearly highlighted.
 3. Be skeptical, highly technical, and direct. Keep only real, confirmed issues.
-4. Format the final output in clean Markdown using headings, tables, and code blocks.`;
+4. Output ONLY the final verified issues and recommendations. Do NOT include any meta-sections, audit summaries, tables of changes to the draft report, lists of removed findings, or mentions of false positives that were stripped. The final output must read like a direct, clean code review report containing only confirmed findings that need developer action.
+5. If there are valid findings that are minor or completely negligible, report them but do not exaggerate their severity (keep them as Low/Info). Do not force findings if the changes look clean.
+6. At the very end of the report, print a final status block in the following format:
+   - "STATUS: APPROVED" (if there are zero issues of any severity).
+   - "STATUS: APPROVED WITH SUGGESTIONS" (if there are only low/info severity recommendations, but no critical/medium issues).
+   - "STATUS: REQUEST CHANGES" (if there are critical, high, or medium severity issues that must be addressed).
+7. Format the final output in clean Markdown using headings, lists, tables, and code blocks.`;
 
   return streamChat({
     systemPrompt,

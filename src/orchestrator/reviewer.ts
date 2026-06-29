@@ -70,8 +70,13 @@ function extractSymbolNames(diff: string): string[] {
   for (const line of lines) {
     // Only scan added/removed/modified lines to capture renames and avoid querying unchanged context symbols
     if ((line.startsWith("+") && !line.startsWith("+++")) || (line.startsWith("-") && !line.startsWith("---"))) {
+      const content = line.substring(1).trim();
+      // Skip comments to avoid querying non-existent symbols mentioned in comments/docs
+      if (content.startsWith("//") || content.startsWith("#") || content.startsWith("/*") || content.startsWith("*")) {
+        continue;
+      }
       for (const pattern of patterns) {
-        const match = line.match(pattern);
+        const match = content.match(pattern);
         if (match && match[1]) {
           symbolNames.add(match[1]);
         }
@@ -130,7 +135,7 @@ export async function runReview(options: {
   }
 
   const contextSize = options.contextSize || 32768;
-  const limit = Math.floor(contextSize * 0.85);
+  const limit = Math.floor(contextSize * 0.75); // 75% safety threshold to compensate for estimation variance
   const maxChars = Math.floor(limit * 3.0); // Conservative estimate: 1 token ≈ 3 characters. A floor of 3.0-3.5 balances context window usage against overflow risks.
 
   // Build the review prompt parts (adding compilation output if present)
@@ -211,7 +216,7 @@ export async function runReview(options: {
 
   let currentLength = getPromptLength(mcpPart, saPart);
   if (currentLength > maxChars) {
-    console.warn(pc.yellow(`[Reviewer] Warning: Prompt size (${Math.ceil(currentLength / 2.5)} tokens) exceeds 85% of context size (${limit} tokens). Truncating MCP context to fit.`));
+    console.warn(pc.yellow(`[Reviewer] Warning: Prompt size (${Math.ceil(currentLength / 3.0)} tokens) exceeds 85% of context size (${limit} tokens). Truncating MCP context to fit.`));
     
     // 1. Truncate MCP context first by discarding bottom lines to preserve layout structural integrity
     const lines = mcpPart.split("\n");
