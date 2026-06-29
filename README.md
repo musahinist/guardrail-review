@@ -26,4 +26,3 @@ local-review -b main
 # Sadece staged değişiklikleri incelemek için:
 local-review -s
 ```
-# Test comment

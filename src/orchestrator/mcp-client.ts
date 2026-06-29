@@ -41,8 +41,15 @@ export class McpClientHelper {
 
   async connect() {
     if (this.isConnected) return;
-    await this.client.connect(this.transport);
-    this.isConnected = true;
+    try {
+      await this.client.connect(this.transport);
+      this.isConnected = true;
+    } catch (error: any) {
+      if (error.code === "ENOENT" || (error.message && error.message.includes("ENOENT"))) {
+        throw new Error("MCP sunucusu 'codebase-memory-mcp' sisteminizde bulunamadı. Lütfen sunucuyu global kurduğunuzdan emin olun (npm install -g codebase-memory-mcp) veya PATH değişkenini kontrol edin.");
+      }
+      throw new Error(`MCP sunucusuna bağlanırken hata oluştu: ${error.message}`);
+    }
   }
 
   async close() {
@@ -112,17 +119,48 @@ export class McpClientHelper {
         });
 
         if (traceResult.content && Array.isArray(traceResult.content)) {
-          const traceText = traceResult.content.map(c => c.type === "text" ? c.text : "").join("\n");
-          
-          // Parse the trace output (codebase-memory-mcp trace path returns a list/graph representation in text)
-          const lines = traceText.split("\n");
-          for (const line of lines) {
-            // Find references to other functions/files
-            if (line.includes("<-") || line.includes("calls")) {
-              context.relations.push({
-                name: line.trim(),
-                type: "caller"
-              });
+          const traceText = traceResult.content.map(c => c.type === "text" ? c.text : "").join("\n").trim();
+          if (traceText) {
+            let matchedCount = 0;
+            
+            // Try structured JSON parsing first in case the MCP server outputs JSON
+            if (traceText.startsWith("[") || traceText.startsWith("{")) {
+              try {
+                const parsed = JSON.parse(traceText);
+                const items = Array.isArray(parsed) ? parsed : [parsed];
+                for (const item of items) {
+                  const caller = item.caller || item.caller_name || item.from;
+                  const callee = item.callee || item.callee_name || item.to;
+                  if (caller && callee) {
+                    matchedCount++;
+                    context.relations.push({
+                      name: `${caller} calls ${callee}`,
+                      type: "caller"
+                    });
+                  }
+                }
+              } catch (jsonErr) {
+                // Ignore and fall back to regex line-by-line parsing
+              }
+            }
+            
+            // Line-by-line regex parsing fallback
+            if (matchedCount === 0) {
+              const lines = traceText.split("\n");
+              for (const line of lines) {
+                // Match pattern like: callee_name <- caller_name (supports paths, line numbers, etc.)
+                const match = line.match(/^([a-zA-Z0-9_/.:-]+)\s*<-\s*([a-zA-Z0-9_/.:-]+)/);
+                if (match) {
+                  matchedCount++;
+                  context.relations.push({
+                    name: `${match[2]} calls ${match[1]}`,
+                    type: "caller"
+                  });
+                }
+              }
+              if (matchedCount === 0 && traceText.includes("<-")) {
+                console.warn(`[MCP] Warning: Trace output found but regex failed to parse any caller relations for symbol '${symbolName}'. This might indicate an MCP output format change.`);
+              }
             }
           }
         }

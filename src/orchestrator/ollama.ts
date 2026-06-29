@@ -9,12 +9,14 @@ export async function getBestAvailableModel(preferredModel: string = "ornith:35b
     const listResponse = await ollama.list();
     const models = listResponse.models || [];
     
-    // Clean tag comparison
-    const cleanTagName = (name: string) => name.replace(":latest", "");
+    // Clean tag comparison (strips :latest and common Ollama quantization tags)
+    const cleanTagName = (name: string) => {
+      return name.replace(/:latest$/, "").replace(/-(?:q\d_[a-z0-9_]+|f\d+|int\d+|gguf)$/i, "");
+    };
     const cleanPreferred = cleanTagName(preferredModel);
 
     // Check if preferred model exists
-    const hasPreferred = models.some(m => cleanTagName(m.name) === cleanPreferred || cleanTagName(m.model) === cleanPreferred);
+    const hasPreferred = models.some(m => cleanTagName(m.name) === cleanPreferred);
     if (hasPreferred) {
       return preferredModel;
     }
@@ -22,7 +24,7 @@ export async function getBestAvailableModel(preferredModel: string = "ornith:35b
     // Fallback 1: ornith:9b
     const fallbackModel = "ornith:9b";
     const cleanFallback = cleanTagName(fallbackModel);
-    const hasFallback = models.some(m => cleanTagName(m.name) === cleanFallback || cleanTagName(m.model) === cleanFallback);
+    const hasFallback = models.some(m => cleanTagName(m.name) === cleanFallback);
     if (hasFallback) {
       console.warn(`\n[Ollama] Model '${preferredModel}' not found. Falling back to '${fallbackModel}'`);
       return fallbackModel;
@@ -47,6 +49,7 @@ export async function getBestAvailableModel(preferredModel: string = "ornith:35b
 export async function generateReviewStream(
   prompt: string,
   modelName: string,
+  contextSize: number,
   onToken: (token: string) => void
 ): Promise<string> {
   try {
@@ -69,18 +72,32 @@ Follow these rules:
           content: prompt
         }
       ],
+      options: {
+        num_ctx: contextSize
+      },
       stream: true
     });
     
-    let fullResponse = "";
-    for await (const chunk of response) {
-      const token = chunk.message.content;
-      fullResponse += token;
-      onToken(token);
+    const chunks: string[] = [];
+    try {
+      for await (const chunk of response) {
+        const token = chunk.message?.content ?? "";
+        if (!token) continue;
+        chunks.push(token);
+        onToken(token);
+      }
+      return chunks.join("");
+    } catch (streamError: any) {
+      if (chunks.length > 0) {
+        console.warn(`\n[Ollama] Warning: Stream interrupted mid-generation: ${streamError.message}. Returning partial response.`);
+        return chunks.join("");
+      }
+      throw streamError;
     }
-    
-    return fullResponse;
   } catch (error: any) {
+    if (error.message?.includes("context_length_exceeded")) {
+      throw new Error("Ollama bağlam boyutu aşıldı (context length exceeded). Lütfen --context parametresiyle bağlam boyutunu artırın veya --staged kullanarak daha küçük kod değişikliklerini gözden geçirin.");
+    }
     throw new Error(`Ollama inference failed: ${error.message}`);
   }
 }
@@ -92,6 +109,7 @@ Follow these rules:
 export async function generateCriticStream(
   prompt: string,
   modelName: string,
+  contextSize: number,
   onToken: (token: string) => void
 ): Promise<string> {
   try {
@@ -115,18 +133,32 @@ Follow these rules:
           content: prompt
         }
       ],
+      options: {
+        num_ctx: contextSize
+      },
       stream: true
     });
     
-    let fullResponse = "";
-    for await (const chunk of response) {
-      const token = chunk.message.content;
-      fullResponse += token;
-      onToken(token);
+    const chunks: string[] = [];
+    try {
+      for await (const chunk of response) {
+        const token = chunk.message?.content ?? "";
+        if (!token) continue;
+        chunks.push(token);
+        onToken(token);
+      }
+      return chunks.join("");
+    } catch (streamError: any) {
+      if (chunks.length > 0) {
+        console.warn(`\n[Ollama] Warning: Stream interrupted mid-generation: ${streamError.message}. Returning partial response.`);
+        return chunks.join("");
+      }
+      throw streamError;
     }
-    
-    return fullResponse;
   } catch (error: any) {
+    if (error.message?.includes("context_length_exceeded")) {
+      throw new Error("Ollama Critic bağlam boyutu aşıldı (context length exceeded). Lütfen --context parametresiyle bağlam boyutunu artırın veya --staged kullanarak daha küçük kod değişikliklerini gözden geçirin.");
+    }
     throw new Error(`Ollama critic inference failed: ${error.message}`);
   }
 }

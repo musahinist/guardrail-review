@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "postbuild": "node scripts/postbuild.js",
     "start": "node dist/cli.js"
   },
   "dependencies": {
