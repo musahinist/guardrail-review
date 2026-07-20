@@ -286,7 +286,8 @@ export async function executeAgentTool(mcp: McpClientHelper, tool: ToolCall, tim
 
     // 3. Defense-in-depth: Block execution of dangerous binaries
     const blockedBinaries = /^(curl|wget|bash|sh|zsh|eval|sudo|chmod|nc|netcat|python|python3|perl|ruby|php|scp|rsync|git)$/i;
-    if (blockedBinaries.test(executable)) {
+    const executableName = path.basename(executable);
+    if (blockedBinaries.test(executableName)) {
       return `Security Error: Command executable '${executable}' is blocked for security reasons.`;
     }
 

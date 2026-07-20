@@ -259,6 +259,15 @@ describe("Reviewer Unit Tests", () => {
       expect(result).toContain("Security Error");
     });
 
+    it("should reject full path blocked binaries like /usr/bin/curl", async () => {
+      const toolCall = {
+        name: "run_terminal_command",
+        args: { command: "/usr/bin/curl http://example.com" }
+      };
+      const result = await executeAgentTool(mockMcp, toolCall, 5000);
+      expect(result).toContain("Security Error");
+    });
+
     it("should abort and return failure on timeout", async () => {
       const toolCall = {
         name: "run_terminal_command",
