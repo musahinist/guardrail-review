@@ -20,9 +20,10 @@ export const REVIEW_PASSES: ReviewPassConfig[] = [
 Your primary focus in this pass is:
 1. BEHAVIOR-SYMBOL MAP: Start your output with a Markdown table titled "### 🗺️ Behavioral Intent & Symbol Map" mapping:
    | Behavioral Intent / Feature | Modified File & Symbol | Affected Downstream Dependents | Impact Risk |
-2. DOWNSTREAM IMPACT: Analyze if modified exported functions, classes, or parameters break existing callers or consumers in the codebase.
-3. GRAPH DEPENDENCIES: Utilize the provided Codebase Graph Context (callers, callees, definitions) to trace affected components across files.
-4. STRUCTURAL INTEGRITY: Verify clean layer boundaries, modularity, and interface stability.
+2. KNOWLEDGE-GAP DISCOVERY: Identify missing repository context questions before asserting findings. Resolve them via graph tools (<call:trace_path />, <call:search_graph />) first.
+3. DOWNSTREAM IMPACT: Analyze if modified exported functions, classes, or parameters break existing callers or consumers in the codebase.
+4. GRAPH DEPENDENCIES: Utilize the provided Codebase Graph Context (callers, callees, definitions) to trace affected components across files.
+5. STRUCTURAL INTEGRITY: Verify clean layer boundaries, modularity, and interface stability.
 Do NOT report minor formatting or style issues. Focus purely on architectural breaking changes and downstream caller risks.`
   },
   {
@@ -34,6 +35,7 @@ Your primary focus in this pass is:
 1. LOGIC BUGS: Identify off-by-one errors, null/undefined reference errors, array out-of-bound errors, race conditions, or incorrect control flows.
 2. SECURITY VULNERABILITIES: Inspect input validation, injection risks, unsafe command execution, hardcoded credentials, or insecure defaults.
 3. BOUNDARY CONDITIONS: Check edge cases, unexpected empty arrays/strings, and missing error propagation.
+4. KNOWLEDGE-GAP VERIFICATION: Resolve any uncertainty about boundary conditions or signature types by executing investigation tools before reporting bugs.
 Do NOT repeat architectural warnings already covered. Focus on concrete logic flaws and security bugs.`
   },
   {

@@ -105,3 +105,9 @@ This project's architecture is built directly on empirical software engineering 
    * **Authors:** Ruhan Wang, Yucheng Shi, Zongxia Li, Yue Yu, Junyao Yang, Kishan Panaganti et al. (*July 2026*)
    * **arXiv:** [`2607.13285`](https://arxiv.org/abs/2607.13285)
    * **Key Takeaway & Integration:** Introduces *Behavior-Guided Progressive Disclosure (BGPD)* to solve the behavior localization bottleneck in complex agent codebases. This directly powers our **Behavioral Intent & Symbol Map** (`### 🗺️ Behavioral Intent & Symbol Map`) in Pass 1 and Pass 4, linking high-level system behaviors directly to modified source code symbols.
+
+6. **Know Before Fix: QA-Driven Repository Knowledge Acquisition for Software Issue Resolution (ACQUIRE)**
+   * **Authors:** Haotian Lin, Silin Chen, Xiaodong Gu et al. (*July 2026*)
+   * **arXiv:** [`2607.11111`](https://arxiv.org/abs/2607.11111)
+   * **Key Takeaway & Integration:** Establishes the *Know Before Fix* framework, proving that explicit knowledge-gap identification (QA-driven exploration) prior to patch generation eliminates hallucinated assumptions. This powers our **Knowledge-Gap Discovery** instructions in Pass 1 and Pass 2, forcing the LLM to query codebase graph tools (`trace_path`, `search_graph`) to resolve uncertainties before stating findings.
+
