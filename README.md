@@ -91,3 +91,9 @@ This project's architecture is built directly on empirical software engineering 
    * **arXiv:** [`2607.15524`](https://arxiv.org/abs/2607.15524) | [Hugging Face Papers](https://huggingface.co/papers/2607.15524)
    * **Key Takeaway & Integration:** Establishes the *Model-Harness Co-Evolution* framework, proving that context management (`trace_path` / graph retrieval) and iterative harness refinement outperform raw chain-of-thought length while reducing inference costs by up to 60%. This underpins our integration with `codebase-memory-mcp` and `ornith:35b`'s self-scaffolding engine.
 
+3. **Compressing Context to Enhance Inference Efficiency of Large Language Models (Selective / Progressive Context Pruning)**
+   * **Authors:** Yucheng Li, Bo Dong, Chenghua Lin, Frank Guerin (*EMNLP 2023*)
+   * **arXiv:** [`2310.06201`](https://arxiv.org/abs/2310.06201)
+   * **Key Takeaway & Integration:** Proves that coarse-to-fine hierarchical context compression prevents LLM context window overflows while preserving essential semantic units. This directly powers our **Progressive Context Pruning Engine** in `reviewer.ts` (Level 0 full context → Level 1 relation pruning → Level 2 signature truncation → Level 3 symbol budget enforcement).
+
+
