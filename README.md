@@ -3,9 +3,11 @@
 A local, privacy-first, MCP-enabled AI Code Reviewer tool.
 
 ## Features
-*   **Ornith-35B/9B Support:** Runs 100% locally via Ollama, keeping your code private.
-*   **codebase-memory-mcp Integration:** Connects your changes to the project's dependency graph for context-aware code review.
-*   **Real-time Streaming:** Streams review feedback in the terminal and saves a detailed report automatically.
+*   **Ornith-35B / 9B Support & Self-Scaffolding:** Runs 100% locally via Ollama, keeping your code private while leveraging Ornith's self-scaffolding reasoning capabilities.
+*   **4-Pass Specialized Agent Architecture:** Replaces monolithic single-prompt reviews with 4 focused investigation passes (Architecture & Downstream Impact, Logic & Security, Guardrail & DoD Compliance, and Critic Verification Filter).
+*   **Automated Graph Context (`codebase-memory-mcp`):** Uses `trace_path` (inbound/outbound callers) and `search_graph` symbol resolution to verify downstream contract breaks before generating review comments.
+*   **Definition of Done (DoD) Guardrail Engine:** Automatically audits diffs against 5 core software engineering DoD rules (Error Handling, Interface Stability, Resource Cleanup, Test Coverage, Null & Async Safety).
+*   **Critic False-Positive Filter (Pass 4):** Cross-examines all findings against git diffs to strip false positives, remove formatting nits, and generate standardized status badges (`🟢 APPROVED`, `🟡 APPROVED WITH SUGGESTIONS`, `🔴 REQUEST CHANGES`).
 
 ## Prerequisites & Installation
 
@@ -72,3 +74,20 @@ local-review -b main
 # Review staged changes only:
 local-review -s
 ```
+
+---
+
+## 📚 Academic References & Theoretical Foundations
+
+This project's architecture is built directly on empirical software engineering research and state-of-the-art agent scaffolding papers:
+
+1. **From Human-Centric to Agentic Code Review: The Impact of Different Generations of Generative AI Technology on Review Quality**
+   * **Authors:** Suzhen Zhong, Shayan Noei, Bram Adams, Ying Zou (*Queen's University, 2026*)
+   * **arXiv:** [`2607.13196`](https://arxiv.org/abs/2607.13196) | [Hugging Face Papers](https://huggingface.co/papers/2607.13196)
+   * **Key Takeaway & Integration:** Analyzed 1.02 million PRs to identify that monolithic LLM reviews introduce high *Review Smell* rates (%80+ quality risks). This informed our **4-Pass Agent Pipeline** and **DoD Guardrail Engine** to eliminate *Review Buddies* anti-patterns and false positives.
+
+2. **Recursive Harness Self-Improvement (RHI)**
+   * **Authors:** Hyunin Lee, Jinglue Xu, Jeffrey Seely, Donghyun Lee, Matei Zaharia, Yujin Tang (*Stanford / UC Berkeley / Anyscale, 2026*)
+   * **arXiv:** [`2607.15524`](https://arxiv.org/abs/2607.15524) | [Hugging Face Papers](https://huggingface.co/papers/2607.15524)
+   * **Key Takeaway & Integration:** Establishes the *Model-Harness Co-Evolution* framework, proving that context management (`trace_path` / graph retrieval) and iterative harness refinement outperform raw chain-of-thought length while reducing inference costs by up to 60%. This underpins our integration with `codebase-memory-mcp` and `ornith:35b`'s self-scaffolding engine.
+
