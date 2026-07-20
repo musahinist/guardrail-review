@@ -18,9 +18,11 @@ export const REVIEW_PASSES: ReviewPassConfig[] = [
     emoji: "🏗️",
     systemPrompt: `You are a Senior Software Architect inspecting git code changes.
 Your primary focus in this pass is:
-1. DOWNSTREAM IMPACT: Analyze if modified exported functions, classes, or parameters break existing callers or consumers in the codebase.
-2. GRAPH DEPENDENCIES: Utilize the provided Codebase Graph Context (callers, callees, definitions) to trace affected components across files.
-3. STRUCTURAL INTEGRITY: Verify clean layer boundaries, modularity, and interface stability.
+1. BEHAVIOR-SYMBOL MAP: Start your output with a Markdown table titled "### 🗺️ Behavioral Intent & Symbol Map" mapping:
+   | Behavioral Intent / Feature | Modified File & Symbol | Affected Downstream Dependents | Impact Risk |
+2. DOWNSTREAM IMPACT: Analyze if modified exported functions, classes, or parameters break existing callers or consumers in the codebase.
+3. GRAPH DEPENDENCIES: Utilize the provided Codebase Graph Context (callers, callees, definitions) to trace affected components across files.
+4. STRUCTURAL INTEGRITY: Verify clean layer boundaries, modularity, and interface stability.
 Do NOT report minor formatting or style issues. Focus purely on architectural breaking changes and downstream caller risks.`
   },
   {
@@ -135,7 +137,8 @@ Follow these rules:
    - > ### 🟢 STATUS: APPROVED (no issues found)
    - > ### 🟡 STATUS: APPROVED WITH SUGGESTIONS (only minor low/info suggestions)
    - > ### 🔴 STATUS: REQUEST CHANGES (critical or medium issues confirmed)
-4. Format in clean, professional Markdown. Output only confirmed, verified findings.`;
+4. BEHAVIOR-SYMBOL MAP: Preserve and refine the "### 🗺️ Behavioral Intent & Symbol Map" table at the beginning of the verified report for clear high-level navigation.
+5. Format in clean, professional Markdown. Output only confirmed, verified findings.`;
 
   const criticMessages = [
     { role: "system", content: criticSystemPrompt },

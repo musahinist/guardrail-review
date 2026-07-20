@@ -100,13 +100,15 @@ export function validateDoDCompliance(diffText: string, reportText: string): Dod
       }
     }
 
-    // 2. Report analysis: check if review report mentions this DoD rule as a finding
+    // 2. Report analysis: check if review report explicitly marks this DoD rule as violated or failed
     if (status === "PASSED" && reportText) {
-      const lowerReport = reportText.toLowerCase();
+      const lowerRuleId = rule.id.toLowerCase();
       const lowerRuleName = rule.name.toLowerCase();
-      if (lowerReport.includes(lowerRuleName) && (lowerReport.includes("violation") || lowerReport.includes("issue") || lowerReport.includes("bug") || lowerReport.includes("missing"))) {
+      // Look for explicit violation markers like "DoD-1: Violated", "DoD-1: 🚨", or "Error Handling: Violated"
+      const explicitViolation = new RegExp(`(?:${lowerRuleId}|${lowerRuleName})\\s*:[^\\n]*(?:violated|failed|🚨|❌)`, "i");
+      if (explicitViolation.test(reportText)) {
         status = "VIOLATED";
-        reason = `Review report identified compliance risk regarding '${rule.name}'.`;
+        reason = `Review report identified explicit compliance risk regarding '${rule.name}'.`;
       }
     }
 

@@ -101,5 +101,11 @@ This project's architecture is built directly on empirical software engineering 
    * **arXiv:** [`2607.11683`](https://arxiv.org/abs/2607.11683) | [Hugging Face Papers](https://huggingface.co/papers/2607.11683)
    * **Key Takeaway & Integration:** Establishes the multi-step GraphRAG engine architecture for deduplicated graph context retrieval and community detection. This provides the theoretical foundation for our **`codebase-memory-mcp` integration** (`search_graph`, `trace_path`), proving that structured graph context enables compact models (7B-9B) to outperform 32B+ monolithic models on structural reasoning tasks.
 
+5. **Harness Handbook: Making Evolving Agent Harnesses Readable, Navigable, and Editable**
+   * **Authors:** Ruhan Wang, Yucheng Shi, Zongxia Li, Yue Yu, Junyao Yang, Kishan Panaganti et al. (*July 2026*)
+   * **arXiv:** [`2607.13285`](https://arxiv.org/abs/2607.13285) | [Hugging Face Papers](https://huggingface.co/papers/2607.13285)
+   * **Key Takeaway & Integration:** Introduces *Behavior-Guided Progressive Disclosure (BGPD)* to solve the behavior localization bottleneck in complex agent codebases. This directly powers our **Behavioral Intent & Symbol Map** (`### 🗺️ Behavioral Intent & Symbol Map`) in Pass 1 and Pass 4, linking high-level system behaviors directly to modified source code symbols.
+
+
 
 
