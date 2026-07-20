@@ -96,4 +96,10 @@ This project's architecture is built directly on empirical software engineering 
    * **arXiv:** [`2310.06201`](https://arxiv.org/abs/2310.06201)
    * **Key Takeaway & Integration:** Proves that coarse-to-fine hierarchical context compression prevents LLM context window overflows while preserving essential semantic units. This directly powers our **Progressive Context Pruning Engine** in `reviewer.ts` (Level 0 full context → Level 1 relation pruning → Level 2 signature truncation → Level 3 symbol budget enforcement).
 
+4. **RAGU: A Multi-Step GraphRAG Engine with a Compact Domain-Adapted LLM**
+   * **Authors:** RAGU Research Team (*July 2026*)
+   * **arXiv:** [`2607.11683`](https://arxiv.org/abs/2607.11683) | [Hugging Face Papers](https://huggingface.co/papers/2607.11683)
+   * **Key Takeaway & Integration:** Establishes the multi-step GraphRAG engine architecture for deduplicated graph context retrieval and community detection. This provides the theoretical foundation for our **`codebase-memory-mcp` integration** (`search_graph`, `trace_path`), proving that structured graph context enables compact models (7B-9B) to outperform 32B+ monolithic models on structural reasoning tasks.
+
+
 
