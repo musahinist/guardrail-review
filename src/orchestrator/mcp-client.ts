@@ -63,16 +63,79 @@ export class McpClientHelper {
   }
 
   async indexRepository() {
-    await this.connect();
     console.log(`[MCP] Indexing repository at ${this.projectPath}...`);
-    const response = await this.client.callTool({
-      name: "index_repository",
-      arguments: {
-        project: this.projectName,
-        path: this.projectPath
-      }
+    // Use the callTool helper for consistent project injection and auto-connect
+    const response = await this.callTool("index_repository", {
+      // Renamed to match MCP server v2 tool schema (codebase-memory-mcp)
+      repo_path: this.projectPath
     });
+
+    try {
+      if (response && response.content && Array.isArray(response.content)) {
+        const text = response.content.map((c: any) => c.type === "text" ? c.text : "").join("\n").trim();
+        const jsonMatch = text.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (parsed && parsed.project) {
+            this.projectName = parsed.project;
+            console.log(`[MCP] Resolved project name to: '${this.projectName}'`);
+          }
+        }
+      }
+    } catch (e: any) {
+      console.warn(`[MCP] Warning: Failed to parse indexer response for project name: ${e.message}`);
+    }
+
     return response;
+  }
+
+  /**
+   * Executes any codebase-memory-mcp tool dynamically, injecting project name arguments automatically.
+   */
+  async callTool(name: string, args: any): Promise<any> {
+    await this.connect();
+
+    // Skip project name checks for listing projects or other global tools
+    if (name !== "list_projects" && name !== "delete_project" && !this.projectName) {
+      throw new Error("MCP Project name is not resolved yet. Call indexRepository() first.");
+    }
+
+    const enrichedArgs = args && typeof args === "object" && ("project" in args) && args.project
+      ? { ...args }
+      : { project: this.projectName, ...args };
+
+    return await this.client.callTool({
+      name,
+      arguments: enrichedArgs
+    });
+  }
+
+  /**
+   * Executes a search_graph query using pattern matching.
+   */
+  async searchGraph(pattern: string): Promise<any> {
+    try {
+      return await this.callTool("search_graph", { name_pattern: pattern });
+    } catch (e: any) {
+      console.warn(`[MCP] Warning: searchGraph failed for pattern '${pattern}': ${e.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Traces paths using trace_path tool (inbound or outbound).
+   */
+  async tracePath(functionName: string, direction: "inbound" | "outbound" = "inbound"): Promise<any> {
+    try {
+      return await this.callTool("trace_path", {
+        function_name: functionName,
+        direction,
+        mode: "calls"
+      });
+    } catch (e: any) {
+      console.warn(`[MCP] Warning: tracePath failed for '${functionName}' (${direction}): ${e.message}`);
+      return null;
+    }
   }
 
   /**
@@ -89,16 +152,12 @@ export class McpClientHelper {
 
       // 1. Try to fetch the code snippet for this symbol (definition)
       try {
-        const snippetResult = await this.client.callTool({
-          name: "get_code_snippet",
-          arguments: {
-            project: this.projectName,
-            qualified_name: symbolName
-          }
+        const snippetResult = await this.callTool("get_code_snippet", {
+          qualified_name: symbolName
         });
         
-        if (snippetResult.content && Array.isArray(snippetResult.content)) {
-          const textContent = snippetResult.content.map(c => c.type === "text" ? c.text : "").join("\n");
+        if (snippetResult && snippetResult.content && Array.isArray(snippetResult.content)) {
+          const textContent = snippetResult.content.map((c: any) => c.type === "text" ? c.text : "").join("\n");
           if (textContent && !textContent.includes("not found")) {
             context.definition = textContent;
           }
@@ -107,65 +166,50 @@ export class McpClientHelper {
         console.warn(`[MCP] Warning: Failed to fetch code snippet for symbol '${symbolName}': ${e.message}`);
       }
 
-      // 2. Trace callers (what calls this symbol)
-      try {
-        const traceResult = await this.client.callTool({
-          name: "trace_path",
-          arguments: {
-            project: this.projectName,
-            function_name: symbolName,
-            mode: "calls"
-          }
-        });
-
-        if (traceResult.content && Array.isArray(traceResult.content)) {
-          const traceText = traceResult.content.map(c => c.type === "text" ? c.text : "").join("\n").trim();
-          if (traceText) {
-            let matchedCount = 0;
-            
-            // Try structured JSON parsing first in case the MCP server outputs JSON
-            if (traceText.startsWith("[") || traceText.startsWith("{")) {
-              try {
-                const parsed = JSON.parse(traceText);
-                const items = Array.isArray(parsed) ? parsed : [parsed];
-                for (const item of items) {
-                  const caller = item.caller || item.caller_name || item.from;
-                  const callee = item.callee || item.callee_name || item.to;
-                  if (caller && callee) {
-                    matchedCount++;
-                    context.relations.push({
-                      name: `${caller} calls ${callee}`,
-                      type: "caller"
-                    });
-                  }
-                }
-              } catch (jsonErr) {
-                // Ignore and fall back to regex line-by-line parsing
-              }
-            }
-            
-            // Line-by-line regex parsing fallback
-            if (matchedCount === 0) {
+      // 2. Trace callers (inbound: who calls this symbol) and callees (outbound: what this calls)
+      const directions: Array<"inbound" | "outbound"> = ["inbound", "outbound"];
+      for (const dir of directions) {
+        try {
+          const traceResult = await this.tracePath(symbolName, dir);
+          if (traceResult && traceResult.content && Array.isArray(traceResult.content)) {
+            const traceText = traceResult.content.map((c: any) => c.type === "text" ? c.text : "").join("\n").trim();
+            if (traceText) {
               const lines = traceText.split("\n");
               for (const line of lines) {
-                // Match pattern like: callee_name <- caller_name (supports paths, line numbers, etc.)
                 const match = line.match(/^([a-zA-Z0-9_/.:-]+)\s*<-\s*([a-zA-Z0-9_/.:-]+)/);
                 if (match) {
-                  matchedCount++;
                   context.relations.push({
-                    name: `${match[2]} calls ${match[1]}`,
-                    type: "caller"
+                    name: dir === "inbound" ? `${match[2]} calls ${match[1]}` : `${match[1]} calls ${match[2]}`,
+                    type: dir === "inbound" ? "caller" : "callee"
                   });
                 }
               }
-              if (matchedCount === 0 && traceText.includes("<-")) {
-                console.warn(`[MCP] Warning: Trace output found but regex failed to parse any caller relations for symbol '${symbolName}'. This might indicate an MCP output format change.`);
+            }
+          }
+        } catch (e: any) {
+          console.warn(`[MCP] Warning: Failed to trace path (${dir}) for symbol '${symbolName}': ${e.message}`);
+        }
+      }
+
+      // 3. Search graph for related components/types
+      try {
+        const searchResult = await this.searchGraph(`.*${symbolName}.*`);
+        if (searchResult && searchResult.content && Array.isArray(searchResult.content)) {
+          const searchText = searchResult.content.map((c: any) => c.type === "text" ? c.text : "").join("\n").trim();
+          if (searchText && !searchText.includes("No matching")) {
+            const lines = searchText.split("\n").slice(0, 5);
+            for (const line of lines) {
+              if (line.trim()) {
+                context.relations.push({
+                  name: `Related node: ${line.trim()}`,
+                  type: "definition"
+                });
               }
             }
           }
         }
       } catch (e: any) {
-        console.warn(`[MCP] Warning: Failed to trace path for symbol '${symbolName}': ${e.message}`);
+        // search_graph optional fallback
       }
 
       return context;

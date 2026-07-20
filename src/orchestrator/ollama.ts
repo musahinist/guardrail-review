@@ -45,11 +45,16 @@ export async function getBestAvailableModel(preferredModel: string = "ornith:35b
 }
 
 /**
- * Helper to communicate with Ollama and stream responses.
+ * Helper to communicate with Ollama and stream chat messages.
+ * 
+ * @param options.messages Chat messages history to send.
+ * @param options.modelName Ollama model name to run.
+ * @param options.contextSize Context length threshold.
+ * @param options.onToken Stream chunk callback.
+ * @param options.errorContext Identifier used to format user-friendly errors in case of failures.
  */
-async function streamChat(options: {
-  systemPrompt: string;
-  userPrompt: string;
+export async function generateChatStream(options: {
+  messages: Array<{ role: string; content: string }>;
   modelName: string;
   contextSize: number;
   onToken: (token: string) => void;
@@ -58,16 +63,7 @@ async function streamChat(options: {
   try {
     const response = await ollama.chat({
       model: options.modelName,
-      messages: [
-        {
-          role: "system",
-          content: options.systemPrompt
-        },
-        {
-          role: "user",
-          content: options.userPrompt
-        }
-      ],
+      messages: options.messages,
       options: {
         num_ctx: options.contextSize
       },
@@ -98,67 +94,5 @@ async function streamChat(options: {
   }
 }
 
-/**
- * Sends the review prompt to Ollama and streams the response back token by token.
- */
-export async function generateReviewStream(
-  prompt: string,
-  modelName: string,
-  contextSize: number,
-  onToken: (token: string) => void
-): Promise<string> {
-  const systemPrompt = `You are an expert senior software engineer and security reviewer.
-Your goal is to perform a strict code review on the provided git changes (diff) and report issues.
 
-Follow these rules:
-1. Focus on structural correctness, logic bugs, security flaws, performance issues, and API signature breaks.
-2. Use the provided Codebase Context (caller references and symbol definitions fetched from the codebase graph) to check if other parts of the project will break due to these changes.
-3. Be direct, concise, and highly technical. Skip long introductory or concluding text.
-4. Format your feedback in clean Markdown using headings, code blocks, and bullet points. Use emojis for warning/tip severity.`;
-
-  return streamChat({
-    systemPrompt,
-    userPrompt: prompt,
-    modelName,
-    contextSize,
-    onToken,
-    errorContext: "Gözden Geçirme"
-  });
-}
-
-/**
- * Sends the draft review along with the code and compiler context to the Critic LLM for verification.
- * Streams the final refined report back token by token.
- */
-export async function generateCriticStream(
-  prompt: string,
-  modelName: string,
-  contextSize: number,
-  onToken: (token: string) => void
-): Promise<string> {
-  const systemPrompt = `You are the Chef (Critic/Verifier) of an agentic code review pipeline.
-Your job is to strictly challenge, audit, and refine a draft code review report.
-You must review the draft findings against the Git Diff, the Codebase Context, and the Static Analysis compiler output.
-
-Follow these rules:
-1. Identify and remove any False Positives in the draft report (e.g. incorrect line numbers, misunderstood logic flows, false compiler assumptions, or warnings about correctly implemented patterns).
-2. Cross-reference any static analysis compiler errors with the draft report. Ensure compilation failures are clearly highlighted.
-3. Be skeptical, highly technical, and direct. Keep only real, confirmed issues.
-4. Output ONLY the final verified issues and recommendations. Do NOT include any meta-sections, audit summaries, tables of changes to the draft report, lists of removed findings, or mentions of false positives that were stripped. The final output must read like a direct, clean code review report containing only confirmed findings that need developer action.
-5. If there are valid findings that are minor or completely negligible, report them but do not exaggerate their severity (keep them as Low/Info). Do not force findings if the changes look clean.
-6. At the very end of the report, print a final status block in the following format:
-   - "STATUS: APPROVED" (if there are zero issues of any severity).
-   - "STATUS: APPROVED WITH SUGGESTIONS" (if there are only low/info severity recommendations, but no critical/medium issues).
-   - "STATUS: REQUEST CHANGES" (if there are critical, high, or medium severity issues that must be addressed).
-7. Format the final output in clean Markdown using headings, lists, tables, and code blocks.`;
-
-  return streamChat({
-    systemPrompt,
-    userPrompt: prompt,
-    modelName,
-    contextSize,
-    onToken,
-    errorContext: "Critic"
-  });
-}
 
