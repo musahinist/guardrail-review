@@ -133,17 +133,19 @@ export async function executeMultiPassReview(options: {
 Your job is to strictly challenge, audit, and refine the multi-pass draft review report against the Git Diff and Codebase Context.
 
 Follow these rules:
-1. STRIP FALSE POSITIVES: Verify every finding against the git diff. If a file or dependency exists or a claim is invalid, completely remove it!
+1. STRIP FALSE POSITIVES: Verify every finding against the git diff AND the actual source files. If a file or dependency exists or a claim is invalid, completely remove it!
 2. STRIP STYLE NITS: Completely remove code formatting, style, or variable naming nits.
 3. STATUS BLOCK: Start your report with a clear status block:
    - > ### 🟢 STATUS: APPROVED (no issues found)
    - > ### 🟡 STATUS: APPROVED WITH SUGGESTIONS (only minor low/info suggestions)
    - > ### 🔴 STATUS: REQUEST CHANGES (critical or medium issues confirmed)
 4. BEHAVIOR-SYMBOL MAP: Preserve and refine the "### 🗺️ Behavioral Intent & Symbol Map" table at the beginning of the verified report for clear high-level navigation.
-5. Format in clean, professional Markdown. Output only confirmed, verified findings.`;
+5. Format in clean, professional Markdown. Output only confirmed, verified findings.
+
+You have access to investigation tools to verify findings before including them. Use them to check if reported issues actually exist in the source code.`;
 
   const criticMessages = [
-    { role: "system", content: criticSystemPrompt },
+    { role: "system", content: `${criticSystemPrompt}\n\nInvestigate source files if needed using tool XML tags (<call:read_file file="PATH" start_line="N" end_line="M" />, <call:get_code_snippet qualified_name="SYMBOL" />, <call:trace_path symbol="NAME" direction="inbound" />). When ready, write your final verified report.` },
     { role: "user", content: `
 # Git Diff & Context
 ${fullPrompt}
@@ -154,22 +156,47 @@ ${draftReportText}
 # Guardrail & DoD Audit
 ${dodValidation.markdownSummary}
 
-Please audit and verify the draft findings. Strip false positives (e.g. claims of missing files that exist or invalid assumptions) and style nits. Output the final verified report.
+Please audit and verify the draft findings. Use investigation tools to check reported issues in the actual source code. Strip false positives and style nits. Output the final verified report.
 ` }
   ];
 
   let verifiedReport = "";
   try {
-    const response = await generateChatStream({
-      messages: criticMessages,
-      modelName: options.modelName,
-      contextSize: options.contextSize,
-      onToken: (token) => {
-        if (options.onToken) options.onToken(token);
-      },
-      errorContext: "Pass 4 Critic Filter"
-    });
-    verifiedReport = response.trim();
+    let turn = 0;
+    while (turn < maxTurn) {
+      console.log(pc.dim(`[Pass 4] Turn ${turn + 1} verifying...`));
+      const response = await generateChatStream({
+        messages: criticMessages,
+        modelName: options.modelName,
+        contextSize: options.contextSize,
+        onToken: (token) => {
+          if (options.onToken) options.onToken(token);
+        },
+        errorContext: "Pass 4 Critic Filter"
+      });
+
+      criticMessages.push({ role: "assistant", content: response });
+      const toolCalls = parseToolCalls(response);
+
+      if (toolCalls.length > 0) {
+        console.log(pc.yellow(`[Pass 4] Executing ${toolCalls.length} verification tool(s)...`));
+        const toolResults = await Promise.all(
+          toolCalls.map(async (tc) => {
+            const res = await executeAgentTool(options.mcp, tc, options.timeout);
+            return `Tool: ${tc.name}\nArgs: ${JSON.stringify(tc.args)}\nResult:\n\`\`\`\n${res}\n\`\`\``;
+          })
+        );
+        criticMessages.push({ role: "user", content: toolResults.join("\n\n---\n\n") });
+        turn++;
+      } else {
+        verifiedReport = response.trim();
+        break;
+      }
+    }
+
+    if (!verifiedReport) {
+      verifiedReport = criticMessages[criticMessages.length - 1].content.trim();
+    }
   } catch (e: any) {
     console.warn(`[Critic Filter] Warning: Pass 4 filter error: ${e.message}. Falling back to draft report.`);
     verifiedReport = draftReportText;

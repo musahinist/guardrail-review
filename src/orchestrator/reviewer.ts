@@ -2,7 +2,7 @@ import { getGitDiff } from "./git.js";
 import { McpClientHelper } from "./mcp-client.js";
 import { getBestAvailableModel, generateChatStream } from "./ollama.js";
 import { executeMultiPassReview } from "./passes.js";
-import { pruneCodeSnippet, pruneTerminalOutput } from "./pruner.js";
+import { pruneCodeSnippet, pruneTerminalOutput, computeDynamicBudget } from "./pruner.js";
 import * as path from "path";
 import * as fs from "fs";
 import pc from "picocolors";
@@ -311,7 +311,7 @@ export async function executeAgentTool(mcp: McpClientHelper, tool: ToolCall, tim
       if (result.error) {
         return `Command failed. Error: ${result.error.message}\nOutput/Error:\n${result.stdout || ""}\n${result.stderr || ""}`;
       }
-      return pruneTerminalOutput(rawOutput, 30);
+      return pruneTerminalOutput(rawOutput);
     } catch (error: any) {
       return `Command failed. Error: ${error.message}`;
     }

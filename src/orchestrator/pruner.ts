@@ -17,13 +17,29 @@ export function stripAnsi(text: string): string {
 }
 
 /**
+ * Length-Aware Dynamic Budget Calculator.
+ * Inspired by SWE-Pruner Pro (arXiv:2607.18213) §3.2 Length-Aware Embedding.
+ *
+ * The cost of mis-pruning is highly non-uniform in N: a few lines wrongly stripped
+ * from a 5-line response is catastrophic, while the same on a 300-line response is negligible.
+ * This function provides the heuristic equivalent of the paper's learned ẽ(N) embedding.
+ */
+export function computeDynamicBudget(totalLines: number, baseRate: number = 0.30): number {
+  if (totalLines <= 20) return totalLines;                                    // Skeleton regime: preserve fully
+  if (totalLines <= 50) return Math.max(15, Math.ceil(totalLines * 0.50));    // 50% keep rate
+  if (totalLines <= 150) return Math.max(20, Math.ceil(totalLines * 0.35));   // 35% keep rate
+  return Math.max(25, Math.ceil(totalLines * baseRate));                      // 30% keep rate (paper average)
+}
+
+/**
  * Universal, language-agnostic code snippet pruner.
  * Uses structural scope anchors, docstrings, and control boundaries rather than single-language keywords.
  */
-export function pruneCodeSnippet(codeText: string, maxLines: number = 15): string {
+export function pruneCodeSnippet(codeText: string, maxLines?: number): string {
   if (!codeText || typeof codeText !== "string") return "";
   const lines = codeText.split("\n");
-  if (lines.length <= maxLines) return codeText;
+  const budget = maxLines ?? computeDynamicBudget(lines.length);
+  if (lines.length <= budget) return codeText;
 
   const preserved: { index: number; line: string; priority: number }[] = [];
   let inDocstring = false;
@@ -66,7 +82,7 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
     }
 
     // 4. Initial N lines of body execution context (Priority 3)
-    if (i < maxLines - 3) {
+    if (i < budget - 3) {
       preserved.push({ index: i, line, priority: 3 });
       continue;
     }
@@ -83,14 +99,14 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
 
   // Budget enforcement: select top priority lines first
   let selected = preserved;
-  if (selected.length > maxLines) {
+  if (selected.length > budget) {
     const highPriority = preserved.filter(p => p.priority <= 2);
-    if (highPriority.length <= maxLines) {
-      const remaining = maxLines - highPriority.length;
+    if (highPriority.length <= budget) {
+      const remaining = budget - highPriority.length;
       const lowerPriority = preserved.filter(p => p.priority > 2).slice(0, remaining);
       selected = [...highPriority, ...lowerPriority].sort((a, b) => a.index - b.index);
     } else {
-      selected = highPriority.slice(0, maxLines).sort((a, b) => a.index - b.index);
+      selected = highPriority.slice(0, budget).sort((a, b) => a.index - b.index);
     }
   }
 
@@ -118,10 +134,11 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
  * Universal, Language-Agnostic Terminal & Command Output Pruner.
  * Uses POSIX File:Line anchors (path/file.ext:line:col) and ISO Diagnostic Keywords (error, fatal, panic, exception).
  */
-export function pruneTerminalOutput(outputText: string, maxLines: number = 25): string {
+export function pruneTerminalOutput(outputText: string, maxLines?: number): string {
   if (!outputText || typeof outputText !== "string") return "";
   const lines = outputText.split("\n");
-  if (lines.length <= maxLines) return outputText;
+  const budget = maxLines ?? computeDynamicBudget(lines.length);
+  if (lines.length <= budget) return outputText;
 
   const criticalIndices = new Set<number>();
 
