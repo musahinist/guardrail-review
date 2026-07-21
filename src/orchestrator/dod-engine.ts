@@ -11,12 +11,12 @@ export const DEFAULT_DOD_RULES: DodRule[] = [
     id: "DoD-1",
     name: "Error Handling",
     category: "Error Handling",
-    description: "No empty try/catch blocks, swallowed exceptions, or unhandled errors in async functions.",
+    description: "No empty try/catch/except blocks, swallowed exceptions, or unhandled errors in async functions.",
     checkFn: (diffText: string) => {
-      const emptyCatch = /catch\s*\([^)]*\)\s*\{\s*\}/;
-      const swallowedErr = /catch\s*\([^)]*\)\s*\{\s*\/\/\s*ignore|\/\/\s*todo\s*\}/i;
+      const emptyCatch = /catch\s*\([^)]*\)\s*\{\s*\}|except(\s+[a-zA-Z0-9_]+)?\s*:\s*pass\b|if\s+err\s*!=\s*nil\s*\{\s*\}/;
+      const swallowedErr = /catch\s*\([^)]*\)\s*\{\s*\/\/\s*(ignore|todo)|except\b.*:\s*#\s*(ignore|todo)/i;
       if (emptyCatch.test(diffText) || swallowedErr.test(diffText)) {
-        return { violated: true, reason: "Empty or swallowed catch block detected in diff." };
+        return { violated: true, reason: "Empty or swallowed catch/except block detected in diff." };
       }
       return { violated: false };
     }
@@ -36,10 +36,10 @@ export const DEFAULT_DOD_RULES: DodRule[] = [
     category: "Resource Cleanup",
     description: "Allocated resources (handles, timers, file streams, processes) must be explicitly closed or cleaned up.",
     checkFn: (diffText: string) => {
-      const openWithoutClose = /(setInterval|setTimeout|fs\.openSync|spawn|createReadStream)/;
-      const hasCleanup = /(clearInterval|clearTimeout|closeSync|kill|destroy|unref)/;
+      const openWithoutClose = /(setInterval|setTimeout|fs\.openSync|spawn|createReadStream|open\(|os\.Open|Popen\(|malloc\()/;
+      const hasCleanup = /(clearInterval|clearTimeout|closeSync|kill|destroy|unref|close\(|\.close\(\)|free\()/;
       if (openWithoutClose.test(diffText) && !hasCleanup.test(diffText)) {
-        return { violated: true, reason: "Resource allocation (timer/stream/process) found without corresponding cleanup in diff." };
+        return { violated: true, reason: "Resource allocation (timer/stream/process/handle) found without corresponding cleanup in diff." };
       }
       return { violated: false };
     }
@@ -51,10 +51,10 @@ export const DEFAULT_DOD_RULES: DodRule[] = [
     description: "New features or significant logic changes require corresponding unit or integration test cases.",
     checkFn: (diffText: string) => {
       const isNewModuleFile = /diff --git a\/.* b\//.test(diffText) && /new file mode/.test(diffText);
-      const addsLogic = /export\s+(async\s+)?(function|class|const|interface|type|enum|let|var)\b/;
-      const addsTest = /(\.test\.|\.spec\.|test\(|describe\()/;
+      const addsLogic = /export\s+(async\s+)?(function|class|const|interface|type|enum|let|var)\b|def\s+[a-zA-Z0-9_]+\s*\(|func\s+[a-zA-Z0-9_]+\s*\(/;
+      const addsTest = /(\.test\.|\.spec\.|_test\.py|_test\.go|Test\.java|test\(|describe\(|def test_|func Test)/;
       if (isNewModuleFile && addsLogic.test(diffText) && !addsTest.test(diffText)) {
-        return { violated: true, reason: "New exported module/class added without accompanying test files." };
+        return { violated: true, reason: "New exported module/class/function added without accompanying test files." };
       }
       return { violated: false };
     }
