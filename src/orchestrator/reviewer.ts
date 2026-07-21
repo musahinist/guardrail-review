@@ -3,6 +3,7 @@ import { McpClientHelper } from "./mcp-client.js";
 import { getBestAvailableModel, generateChatStream } from "./ollama.js";
 import { executeMultiPassReview } from "./passes.js";
 import { pruneCodeSnippet, pruneTerminalOutput, computeDynamicBudget } from "./pruner.js";
+import { clusterChangedFiles } from "./cluster.js";
 import * as path from "path";
 import * as fs from "fs";
 import pc from "picocolors";
@@ -405,28 +406,120 @@ export async function runReview(options: {
 
   // Initialize and connect MCP
   const mcp = new McpClientHelper(projectPath);
-  const symbolDataList: SymbolData[] = [];
   
   try {
     await mcp.connect();
     await mcp.indexRepository();
 
+    // Determine if Graph-Aware Batching is needed based on file count or prompt size threshold
+    const totalDiffChars = changes.reduce((acc, f) => acc + f.diff.length, 0);
+    const targetClusterBudget = Math.floor(maxChars * 0.5);
+
+    if (changes.length > 10 || totalDiffChars > targetClusterBudget) {
+      console.log(pc.cyan(`\n[Reviewer] Large codebase/PR detected (${changes.length} files, ${totalDiffChars} diff chars).`));
+      console.log(pc.cyan(`[Reviewer] Initiating Graph-Aware (Semantic) Batching via Knowledge Graph...`));
+
+      const clusters = await clusterChangedFiles(changes, mcp, targetClusterBudget);
+
+      if (clusters.length > 1) {
+        const clusterDraftReports: string[] = [];
+
+        for (let idx = 0; idx < clusters.length; idx++) {
+          const cluster = clusters[idx];
+          console.log(pc.cyan(`\n======================================================`));
+          console.log(pc.cyan(` 📦 Reviewing Cluster [${idx + 1}/${clusters.length}]: ${cluster.name}`));
+          console.log(pc.cyan(`    Files (${cluster.files.length}): ${cluster.files.map(f => path.basename(f.filepath)).join(", ")}`));
+          console.log(pc.cyan(`======================================================\n`));
+
+          // Build diff part for this cluster
+          let clusterDiffPart = `# Git Changes (${cluster.name})\n\n`;
+          for (const file of cluster.files) {
+            clusterDiffPart += `## File: ${file.filepath}\n<diff>\n${file.diff}\n</diff>\n\n`;
+          }
+
+          // Resolve symbol context for cluster files
+          const clusterSymbolDataList: SymbolData[] = [];
+          for (const file of cluster.files) {
+            const symbols = extractSymbolsFromDiffHeaders(file.diff);
+            if (symbols.length === 0) continue;
+
+            const results = await pool(symbols, 5, async (symbol) => {
+              try {
+                const context = await mcp.getSymbolContext(symbol);
+                return { symbol, context };
+              } catch (e) {
+                return { symbol, context: null };
+              }
+            });
+
+            for (const { symbol, context } of results) {
+              if (context) {
+                clusterSymbolDataList.push({
+                  filepath: file.filepath,
+                  symbol,
+                  definition: context.definition || null,
+                  relations: context.relations
+                });
+              }
+            }
+          }
+
+          const clusterBudget = maxChars - clusterDiffPart.length;
+          let clusterMcpText = "";
+          if (clusterSymbolDataList.length > 0) {
+            clusterMcpText = serializeMcpContext(clusterSymbolDataList, {
+              includeRelations: true,
+              truncateDefinitions: false,
+              maxDefinitionLines: 15
+            });
+            if (clusterMcpText.length > clusterBudget) {
+              clusterMcpText = serializeMcpContext(clusterSymbolDataList, {
+                includeRelations: false,
+                truncateDefinitions: true,
+                maxDefinitionLines: 10
+              });
+            }
+          }
+
+          let clusterMcpPart = "";
+          if (clusterMcpText) {
+            clusterMcpPart += `# Codebase Context (${cluster.name})\n\n${clusterMcpText}\n\n`;
+          } else {
+            clusterMcpPart += `# Codebase Context (${cluster.name})\n\n(No semantic graph references found in database.)\n\n`;
+          }
+
+          const clusterReport = await executeMultiPassReview({
+            diffPart: clusterDiffPart,
+            mcpPart: clusterMcpPart,
+            modelName: resolvedModelName,
+            contextSize,
+            mcp,
+            timeout,
+            onToken: options.onToken
+          });
+
+          clusterDraftReports.push(`## 📦 ${cluster.name} Review Report\n\n${clusterReport}`);
+        }
+
+        console.log(pc.green(`\n✔ Graph-Aware Batching completed for all ${clusters.length} clusters!`));
+        return clusterDraftReports.join("\n\n---\n\n");
+      }
+    }
+
+    // Standard Single-Batch Review Flow for small changes
+    const symbolDataList: SymbolData[] = [];
     console.log(`[Reviewer] Resolving codebase context via MCP...`);
     for (const file of changes) {
-      // Dynamic local symbol extraction
       const symbols = extractSymbolsFromDiffHeaders(file.diff);
       if (symbols.length === 0) continue;
 
-      // Early-break if we already exceed maxChars to avoid wasted queries
-      const estimatedLength = diffPart.length + symbolDataList.length * 400; // rough estimate
+      const estimatedLength = diffPart.length + symbolDataList.length * 400;
       if (estimatedLength > maxChars) {
         console.warn(pc.yellow(`[Reviewer] Warning: Estimated prompt size exceeds budget. Stopping graph queries early.`));
         break;
       }
 
-      // Query symbol contexts in parallel with a safe concurrency limit of 5 to avoid overloading the local MCP server
       const results = await pool(symbols, 5, async (symbol) => {
-        console.log(`[MCP] Querying graph context for symbol: '${symbol}'`);
         try {
           const context = await mcp.getSymbolContext(symbol);
           return { symbol, context };
@@ -446,65 +539,53 @@ export async function runReview(options: {
         }
       }
     }
-  } catch (error: any) {
-    console.warn(`[Reviewer] MCP query failed, proceeding with diff-only context: ${error.message}`);
-  }
 
-  // Progressive Context Pruning based on target budget
-  const budget = maxChars - diffPart.length;
-  let mcpContextText = "";
-  
-  if (symbolDataList.length > 0) {
-    // Level 0: Full context (definitions + relations)
-    let serialized = serializeMcpContext(symbolDataList, { includeRelations: true, truncateDefinitions: false });
+    // Progressive Context Pruning based on target budget
+    const budget = maxChars - diffPart.length;
+    let mcpContextText = "";
     
-    // Level 1: Drop relations
-    if (serialized.length > budget) {
-      console.warn(pc.yellow(`[Reviewer] Warning: Full MCP context size (${serialized.length} chars) exceeds budget (${budget} chars). Pruning relations (Level 1)...`));
-      serialized = serializeMcpContext(symbolDataList, { includeRelations: false, truncateDefinitions: false });
-    }
-    
-    // Level 2: Truncate definitions to signatures
-    if (serialized.length > budget) {
-      console.warn(pc.yellow(`[Reviewer] Warning: MCP context size (${serialized.length} chars) still exceeds budget. Truncating definitions to signatures (Level 2)...`));
-      serialized = serializeMcpContext(symbolDataList, { includeRelations: false, truncateDefinitions: true });
-    }
-    
-    // Level 3: Drop symbols progressively from the end
-    if (serialized.length > budget) {
-      console.warn(pc.yellow(`[Reviewer] Warning: MCP context size (${serialized.length} chars) still exceeds budget. Dropping symbols progressively (Level 3)...`));
-      const prunedList = [...symbolDataList];
-      while (prunedList.length > 0 && serialized.length > budget) {
-        prunedList.pop();
-        serialized = serializeMcpContext(prunedList, { includeRelations: false, truncateDefinitions: true });
+    if (symbolDataList.length > 0) {
+      let serialized = serializeMcpContext(symbolDataList, { includeRelations: true, truncateDefinitions: false });
+      
+      if (serialized.length > budget) {
+        console.warn(pc.yellow(`[Reviewer] Warning: Full MCP context size (${serialized.length} chars) exceeds budget (${budget} chars). Pruning relations (Level 1)...`));
+        serialized = serializeMcpContext(symbolDataList, { includeRelations: false, truncateDefinitions: false });
       }
-      if (prunedList.length > 0) {
-        serialized += `\n... [MCP Context Truncated due to Context Limit] ...\n`;
+      
+      if (serialized.length > budget) {
+        console.warn(pc.yellow(`[Reviewer] Warning: MCP context size (${serialized.length} chars) still exceeds budget. Truncating definitions to signatures (Level 2)...`));
+        serialized = serializeMcpContext(symbolDataList, { includeRelations: false, truncateDefinitions: true });
       }
+      
+      if (serialized.length > budget) {
+        console.warn(pc.yellow(`[Reviewer] Warning: MCP context size (${serialized.length} chars) still exceeds budget. Dropping symbols progressively (Level 3)...`));
+        const prunedList = [...symbolDataList];
+        while (prunedList.length > 0 && serialized.length > budget) {
+          prunedList.pop();
+          serialized = serializeMcpContext(prunedList, { includeRelations: false, truncateDefinitions: true });
+        }
+        if (prunedList.length > 0) {
+          serialized += `\n... [MCP Context Truncated due to Context Limit] ...\n`;
+        }
+      }
+      
+      mcpContextText = serialized;
     }
-    
-    mcpContextText = serialized;
-  }
 
-  let mcpPart = "";
-  if (mcpContextText) {
-    mcpPart += `# Codebase Context (Graph References)\n\n`;
-    mcpPart += `Use the following structural references from the codebase to verify if this diff breaks any downstream calls or mismatches parameter types:\n\n`;
-    mcpPart += mcpContextText;
-  } else {
-    mcpPart += `# Codebase Context\n\n(No semantic graph references found in database. Rely on diff only.)\n`;
-  }
+    let mcpPart = "";
+    if (mcpContextText) {
+      mcpPart += `# Codebase Context (Graph References)\n\n`;
+      mcpPart += `Use the following structural references from the codebase to verify if this diff breaks any downstream calls or mismatches parameter types:\n\n`;
+      mcpPart += mcpContextText;
+    } else {
+      mcpPart += `# Codebase Context\n\n(No semantic graph references found in database. Rely on diff only.)\n`;
+    }
 
-  if (diffPart.length > maxChars) {
-    console.warn(pc.red(`[Reviewer] Error: Git diff alone (${diffPart.length} chars) exceeds 85% of the Ollama context window size (${limit} tokens).`));
-    throw new Error(`Git diff size exceeds the allowed prompt token limit. Please run review on smaller changes (e.g. using --staged or by chunking commits) or increase the context size parameter.`);
-  }
+    if (diffPart.length > maxChars) {
+      console.warn(pc.red(`[Reviewer] Error: Git diff alone (${diffPart.length} chars) exceeds allowed context size.`));
+      throw new Error(`Git diff size exceeds the allowed prompt token limit. Please run review on smaller changes or increase context size.`);
+    }
 
-  // Reconstruct final prompt. Placing diffPart (the main subject of review) at the end
-  // leverages the LLM's recency bias, keeping the primary task focused.
-  const prompt = `${mcpPart}${diffPart}`;
-  
-  try {
     return await executeMultiPassReview({
       diffPart,
       mcpPart,
@@ -514,6 +595,9 @@ export async function runReview(options: {
       timeout,
       onToken: options.onToken
     });
+  } catch (error: any) {
+    console.warn(`[Reviewer] MCP query or execution warning: ${error.message}`);
+    throw error;
   } finally {
     await mcp.close();
   }
