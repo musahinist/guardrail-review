@@ -55,6 +55,9 @@ export function getGitDiff(targetBranch: string = "main", onlyStaged: boolean = 
       } catch (hashError) {
         resolvedBranch = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"; // Fallback to standard SHA-1 empty tree hash
       }
+    } else if (!onlyStaged && targetBranch === "main" && !isRepositoryClean()) {
+      // Ideal behavior: If working directory has uncommitted (staged or unstaged) changes, compare against HEAD
+      resolvedBranch = "HEAD";
     }
 
     // 1. Get the list of modified files using execFileSync to prevent shell injection
