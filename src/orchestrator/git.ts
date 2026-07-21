@@ -61,18 +61,19 @@ export function getGitDiff(targetBranch: string = "main", onlyStaged: boolean = 
     }
 
     // 1. Get the list of modified files using execFileSync to prevent shell injection
+    const maxBuf = 50 * 1024 * 1024; // 50MB buffer
     let filesOutput = "";
     try {
       const args = onlyStaged 
         ? ["diff", "--name-only", "-z", "--staged"]
         : ["diff", "--name-only", "-z", resolvedBranch];
-      filesOutput = execFileSync("git", args, { encoding: "utf-8" }).trim();
+      filesOutput = execFileSync("git", args, { encoding: "utf-8", maxBuffer: maxBuf }).trim();
     } catch (e: any) {
-      if (!onlyStaged) {
+      if (!onlyStaged && targetBranch !== "all") {
         try {
           console.warn(pc.yellow(`[Git] Local branch/commit '${resolvedBranch}' not found. Trying 'origin/${resolvedBranch}'...`));
           const fallbackArgs = ["diff", "--name-only", "-z", `origin/${resolvedBranch}`];
-          filesOutput = execFileSync("git", fallbackArgs, { encoding: "utf-8" }).trim();
+          filesOutput = execFileSync("git", fallbackArgs, { encoding: "utf-8", maxBuffer: maxBuf }).trim();
         } catch (fallbackError) {
           throw e; // throw the original error if fallback also fails
         }
@@ -96,13 +97,13 @@ export function getGitDiff(targetBranch: string = "main", onlyStaged: boolean = 
       const diffArgs = onlyStaged 
         ? ["diff", "--staged"]
         : ["diff", resolvedBranch];
-      diffOutput = execFileSync("git", diffArgs, { encoding: "utf-8" });
+      diffOutput = execFileSync("git", diffArgs, { encoding: "utf-8", maxBuffer: maxBuf });
     } catch (e: any) {
-      if (!onlyStaged) {
+      if (!onlyStaged && targetBranch !== "all") {
         try {
           console.warn(pc.yellow(`[Git] Local diff query failed for '${resolvedBranch}'. Trying 'origin/${resolvedBranch}'...`));
           const fallbackDiffArgs = ["diff", `origin/${resolvedBranch}`];
-          diffOutput = execFileSync("git", fallbackDiffArgs, { encoding: "utf-8" });
+          diffOutput = execFileSync("git", fallbackDiffArgs, { encoding: "utf-8", maxBuffer: maxBuf });
         } catch (fallbackError) {
           throw e;
         }
