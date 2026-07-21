@@ -51,7 +51,7 @@ export const DEFAULT_DOD_RULES: DodRule[] = [
     description: "New features or significant logic changes require corresponding unit or integration test cases.",
     checkFn: (diffText: string) => {
       const isNewModuleFile = /diff --git a\/.* b\//.test(diffText) && /new file mode/.test(diffText);
-      const addsLogic = /export (async )?(function|class)/;
+      const addsLogic = /export\s+(async\s+)?(function|class|const|interface|type|enum|let|var)\b/;
       const addsTest = /(\.test\.|\.spec\.|test\(|describe\()/;
       if (isNewModuleFile && addsLogic.test(diffText) && !addsTest.test(diffText)) {
         return { violated: true, reason: "New exported module/class added without accompanying test files." };

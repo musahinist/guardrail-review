@@ -34,12 +34,17 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
     const trimmed = cleanLine.trim();
 
     // 1. Multi-language Docstrings (JSDoc /**, Python """, ''', C-style /*)
-    if (trimmed.startsWith("/**") || trimmed.startsWith("/*") || trimmed.startsWith('"""') || trimmed.startsWith("'''")) {
+    const isDocStart = trimmed.startsWith("/**") || trimmed.startsWith("/*") || trimmed.startsWith('"""') || trimmed.startsWith("'''");
+    const isSingleLineDoc = (trimmed.startsWith('"""') && trimmed.endsWith('"""') && trimmed.length >= 6) ||
+                            (trimmed.startsWith("'''") && trimmed.endsWith("'''") && trimmed.length >= 6) ||
+                            (trimmed.startsWith("/*") && trimmed.endsWith("*/") && trimmed.length >= 4);
+
+    if (isDocStart) {
       inDocstring = true;
     }
     if (inDocstring) {
       preserved.push({ index: i, line, priority: 1 });
-      if (trimmed.endsWith("*/") || (i > 0 && (trimmed.endsWith('"""') || trimmed.endsWith("'''")))) {
+      if (isSingleLineDoc || trimmed.endsWith("*/") || trimmed.endsWith('"""') || trimmed.endsWith("'''")) {
         inDocstring = false;
       }
       continue;
