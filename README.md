@@ -91,29 +91,29 @@ This project's architecture is built directly on empirical software engineering 
    * **arXiv:** [`2607.15524`](https://arxiv.org/abs/2607.15524)
    * **Key Takeaway & Integration:** Establishes the *Model-Harness Co-Evolution* framework, proving that context management (`trace_path` / graph retrieval) and iterative harness refinement outperform raw chain-of-thought length while reducing inference costs by up to 60%. This underpins our integration with `codebase-memory-mcp` and `ornith:35b`'s self-scaffolding engine.
 
-3. **Compressing Context to Enhance Inference Efficiency of Large Language Models (Selective / Progressive Context Pruning)**
+3. **SWE-Pruner Pro: The Coder LLM Already Knows What to Prune**
+   * **Authors:** SWE-Pruner Research Group (*July 2026*)
+   * **arXiv:** [`2607.18213`](https://arxiv.org/abs/2607.18213)
+   * **Key Takeaway & Integration:** Proves that usability-aware pruning (preserving signatures, JSDoc/types, error stack traces, and initial body execution while trimming verbose logs and footers) outperforms naive F1 label matching. This powers our **Usability-Aware Smart Pruning Engine** (`src/orchestrator/pruner.ts`), dynamically trimming terminal outputs and MCP code context while preserving usability for the LLM.
+
+4. **Compressing Context to Enhance Inference Efficiency of Large Language Models (Selective / Progressive Context Pruning)**
    * **Authors:** Yucheng Li, Bo Dong, Chenghua Lin, Frank Guerin (*EMNLP 2023*)
    * **arXiv:** [`2310.06201`](https://arxiv.org/abs/2310.06201)
    * **Key Takeaway & Integration:** Proves that coarse-to-fine hierarchical context compression prevents LLM context window overflows while preserving essential semantic units. This directly powers our **Progressive Context Pruning Engine** in `reviewer.ts` (Level 0 full context → Level 1 relation pruning → Level 2 signature truncation → Level 3 symbol budget enforcement).
 
-4. **RAGU: A Multi-Step GraphRAG Engine with a Compact Domain-Adapted LLM**
+5. **RAGU: A Multi-Step GraphRAG Engine with a Compact Domain-Adapted LLM**
    * **Authors:** RAGU Research Team (*July 2026*)
    * **arXiv:** [`2607.11683`](https://arxiv.org/abs/2607.11683)
    * **Key Takeaway & Integration:** Establishes the multi-step GraphRAG engine architecture for deduplicated graph context retrieval and community detection. This provides the theoretical foundation for our **`codebase-memory-mcp` integration** (`search_graph`, `trace_path`), proving that structured graph context enables compact models (7B-9B) to outperform 32B+ monolithic models on structural reasoning tasks.
 
-5. **Harness Handbook: Making Evolving Agent Harnesses Readable, Navigable, and Editable**
+6. **Harness Handbook: Making Evolving Agent Harnesses Readable, Navigable, and Editable**
    * **Authors:** Ruhan Wang, Yucheng Shi, Zongxia Li, Yue Yu, Junyao Yang, Kishan Panaganti et al. (*July 2026*)
    * **arXiv:** [`2607.13285`](https://arxiv.org/abs/2607.13285)
    * **Key Takeaway & Integration:** Introduces *Behavior-Guided Progressive Disclosure (BGPD)* to solve the behavior localization bottleneck in complex agent codebases. This directly powers our **Behavioral Intent & Symbol Map** (`### 🗺️ Behavioral Intent & Symbol Map`) in Pass 1 and Pass 4, linking high-level system behaviors directly to modified source code symbols.
 
-6. **Know Before Fix: QA-Driven Repository Knowledge Acquisition for Software Issue Resolution (ACQUIRE)**
+7. **Know Before Fix: QA-Driven Repository Knowledge Acquisition for Software Issue Resolution (ACQUIRE)**
    * **Authors:** Haotian Lin, Silin Chen, Xiaodong Gu et al. (*July 2026*)
    * **arXiv:** [`2607.11111`](https://arxiv.org/abs/2607.11111)
    * **Key Takeaway & Integration:** Establishes the *Know Before Fix* framework, proving that explicit knowledge-gap identification (QA-driven exploration) prior to patch generation eliminates hallucinated assumptions. This powers our **Knowledge-Gap Discovery** instructions in Pass 1 and Pass 2, forcing the LLM to query codebase graph tools (`trace_path`, `search_graph`) to resolve uncertainties before stating findings.
-
-7. **SWE-Pruner Pro: The Coder LLM Already Knows What to Prune**
-   * **Authors:** SWE-Pruner Research Group (*July 2026*)
-   * **arXiv:** [`2607.18213`](https://arxiv.org/abs/2607.18213)
-   * **Key Takeaway & Integration:** Proves that usability-aware pruning (preserving signatures, JSDoc/types, error stack traces, and initial body execution while trimming verbose logs and footers) outperforms naive F1 label matching. This powers our **Usability-Aware Smart Pruning Engine** (`src/orchestrator/pruner.ts`), dynamically trimming terminal outputs and MCP code context while preserving usability for the LLM.
 
 
