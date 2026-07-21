@@ -2,6 +2,7 @@ import { getGitDiff } from "./git.js";
 import { McpClientHelper } from "./mcp-client.js";
 import { getBestAvailableModel, generateChatStream } from "./ollama.js";
 import { executeMultiPassReview } from "./passes.js";
+import { pruneCodeSnippet, pruneTerminalOutput } from "./pruner.js";
 import * as path from "path";
 import * as fs from "fs";
 import pc from "picocolors";
@@ -184,10 +185,7 @@ export function serializeMcpContext(
     if (item.definition) {
       let def = item.definition;
       if (options.truncateDefinitions) {
-        const lines = def.split("\n");
-        if (lines.length > maxLines) {
-          def = lines.slice(0, maxLines).join("\n") + "\n... [definition truncated for context budget] ...";
-        }
+        def = pruneCodeSnippet(def, maxLines);
       }
       text += `**Definition:**\n\`\`\`\n${def}\n\`\`\`\n`;
     }
@@ -306,13 +304,14 @@ export async function executeAgentTool(mcp: McpClientHelper, tool: ToolCall, tim
         cwd: process.cwd(),
         shell: false
       });
+      const rawOutput = result.status !== 0 
+        ? `Command failed. Exit code: ${result.status}\nOutput/Error:\n${result.stdout || ""}\n${result.stderr || ""}`
+        : `Command executed successfully. Output:\n${result.stdout || ""}`;
+      
       if (result.error) {
         return `Command failed. Error: ${result.error.message}\nOutput/Error:\n${result.stdout || ""}\n${result.stderr || ""}`;
       }
-      if (result.status !== 0) {
-        return `Command failed. Exit code: ${result.status}\nOutput/Error:\n${result.stdout || ""}\n${result.stderr || ""}`;
-      }
-      return `Command executed successfully. Output:\n${result.stdout}`;
+      return pruneTerminalOutput(rawOutput, 30);
     } catch (error: any) {
       return `Command failed. Error: ${error.message}`;
     }

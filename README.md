@@ -111,3 +111,9 @@ This project's architecture is built directly on empirical software engineering 
    * **arXiv:** [`2607.11111`](https://arxiv.org/abs/2607.11111)
    * **Key Takeaway & Integration:** Establishes the *Know Before Fix* framework, proving that explicit knowledge-gap identification (QA-driven exploration) prior to patch generation eliminates hallucinated assumptions. This powers our **Knowledge-Gap Discovery** instructions in Pass 1 and Pass 2, forcing the LLM to query codebase graph tools (`trace_path`, `search_graph`) to resolve uncertainties before stating findings.
 
+7. **SWE-Pruner Pro: The Coder LLM Already Knows What to Prune**
+   * **Authors:** SWE-Pruner Research Group (*July 2026*)
+   * **arXiv:** [`2607.18213`](https://arxiv.org/abs/2607.18213)
+   * **Key Takeaway & Integration:** Proves that usability-aware pruning (preserving signatures, JSDoc/types, error stack traces, and initial body execution while trimming verbose logs and footers) outperforms naive F1 label matching. This powers our **Usability-Aware Smart Pruning Engine** (`src/orchestrator/pruner.ts`), dynamically trimming terminal outputs and MCP code context while preserving usability for the LLM.
+
+
