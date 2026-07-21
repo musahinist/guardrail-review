@@ -37,6 +37,42 @@ export function calculateScore(diff: string): number {
       expect(pruned).toContain("return score;");
       expect(pruned).toContain("line(s) of body truncated");
     });
+
+    it("should support Python docstrings, def signatures, and raise statements", () => {
+      const pythonCode = `"""
+Calculates user quota.
+"""
+def calculate_quota(user_id: str) -> int:
+    total = 0
+    for i in range(100):
+        total += i
+        print(f"Loop iteration {i}")
+    if total > 5000:
+        raise ValueError("Quota exceeded")
+    return total`;
+
+      const pruned = pruneCodeSnippet(pythonCode, 8);
+      expect(pruned).toContain("def calculate_quota");
+      expect(pruned).toContain("Calculates user quota");
+      expect(pruned).toContain('raise ValueError("Quota exceeded")');
+      expect(pruned).toContain("return total");
+    });
+
+    it("should support Go func signatures, defer, and panic statements", () => {
+      const goCode = `// IndexWorkspace indexes all symbols in the repository
+func IndexWorkspace(repoPath string) error {
+	defer console.log("cleanup")
+	if repoPath == "" {
+		panic("invalid path")
+	}
+	return nil
+}`;
+
+      const pruned = pruneCodeSnippet(goCode, 10);
+      expect(pruned).toContain("func IndexWorkspace");
+      expect(pruned).toContain('panic("invalid path")');
+      expect(pruned).toContain("return nil");
+    });
   });
 
   describe("pruneTerminalOutput", () => {

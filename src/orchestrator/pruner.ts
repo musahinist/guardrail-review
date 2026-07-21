@@ -23,26 +23,27 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
     const line = lines[i];
     const trimmed = line.trim();
 
-    // 1. JSDoc & Type definition blocks (High priority)
-    if (trimmed.startsWith("/**")) inJsdoc = true;
+    // 1. Docstrings & JSDoc/Type definition blocks (High priority)
+    if (trimmed.startsWith("/**") || trimmed.startsWith('"""') || trimmed.startsWith("'''")) inJsdoc = true;
     if (inJsdoc) {
       preserved.push({ index: i, line, priority: 1 });
-      if (trimmed.endsWith("*/")) inJsdoc = false;
+      if (trimmed.endsWith("*/") || (i > 0 && (trimmed.endsWith('"""') || trimmed.endsWith("'''")))) inJsdoc = false;
       continue;
     }
 
-    // 2. Export declarations, function signatures, class/interface definitions (Highest priority)
+    // 2. Multi-language signatures: TS/JS, Python (def/class), Go (func/struct), Java/C++ (public/private/void/fn)
     if (
-      /^(export\s+)?(async\s+)?(function|class|interface|type|enum|const|let|var)\b/.test(trimmed) ||
-      /^(public|private|protected|readonly)\s+/.test(trimmed) ||
-      /^(type|interface)\s+/.test(trimmed)
+      /^(export\s+)?(async\s+)?(function|class|interface|type|enum|const|let|var|def|func|struct|fn|trait|impl)\b/.test(trimmed) ||
+      /^(public|private|protected|readonly|static|override)\s+/.test(trimmed) ||
+      /^(type|interface|package|import)\s+/.test(trimmed) ||
+      /^(def|async\s+def|func)\s+[a-zA-Z0-9_]+/.test(trimmed)
     ) {
       preserved.push({ index: i, line, priority: 1 });
       continue;
     }
 
-    // 3. Return statements, error throws, and catch blocks (High priority)
-    if (/^(return|throw\s+new|catch\b|finally\b)/.test(trimmed)) {
+    // 3. Multi-language control flow: return, throw, raise, catch, except, defer, panic
+    if (/^(return|throw|raise|catch|except|finally|defer|panic)\b/.test(trimmed)) {
       preserved.push({ index: i, line, priority: 2 });
       continue;
     }
