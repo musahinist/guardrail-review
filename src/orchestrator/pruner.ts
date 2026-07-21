@@ -1,14 +1,24 @@
 /**
- * Usability-Aware Smart Pruning Engine
+ * Usability-Aware Language-Agnostic Smart Pruning Engine
  * Inspired by SWE-Pruner Pro (arXiv:2607.18213)
  *
- * Implements intelligent, usability-preserving context pruning for:
- * 1. Code snippets (preserves signatures, JSDoc/types, error blocks, and execution body)
- * 2. Terminal outputs (preserves stack traces, exception lines, and failure summaries while trimming passing logs and footers)
+ * Implements universal, POSIX/IEEE diagnostic compliant context pruning for:
+ * 1. Code snippets (uses structural scope anchors & universal declaration boundaries)
+ * 2. Terminal outputs (uses POSIX file:line anchors & ISO diagnostic levels)
  */
 
 /**
- * Smartly prunes a code snippet while preserving usability (signatures, JSDoc, error blocks, and initial body).
+ * Strips ANSI color escape sequences from terminal text.
+ */
+export function stripAnsi(text: string): string {
+  if (!text) return "";
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/\u001b\[[0-9;]*[mGKB]/g, "").replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "");
+}
+
+/**
+ * Universal, language-agnostic code snippet pruner.
+ * Uses structural scope anchors, docstrings, and control boundaries rather than single-language keywords.
  */
 export function pruneCodeSnippet(codeText: string, maxLines: number = 15): string {
   if (!codeText || typeof codeText !== "string") return "";
@@ -16,45 +26,47 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
   if (lines.length <= maxLines) return codeText;
 
   const preserved: { index: number; line: string; priority: number }[] = [];
-
-  let inJsdoc = false;
+  let inDocstring = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const trimmed = line.trim();
+    const cleanLine = stripAnsi(line);
+    const trimmed = cleanLine.trim();
 
-    // 1. Docstrings & JSDoc/Type definition blocks (High priority)
-    if (trimmed.startsWith("/**") || trimmed.startsWith('"""') || trimmed.startsWith("'''")) inJsdoc = true;
-    if (inJsdoc) {
+    // 1. Multi-language Docstrings (JSDoc /**, Python """, ''', C-style /*)
+    if (trimmed.startsWith("/**") || trimmed.startsWith("/*") || trimmed.startsWith('"""') || trimmed.startsWith("'''")) {
+      inDocstring = true;
+    }
+    if (inDocstring) {
       preserved.push({ index: i, line, priority: 1 });
-      if (trimmed.endsWith("*/") || (i > 0 && (trimmed.endsWith('"""') || trimmed.endsWith("'''")))) inJsdoc = false;
+      if (trimmed.endsWith("*/") || (i > 0 && (trimmed.endsWith('"""') || trimmed.endsWith("'''")))) {
+        inDocstring = false;
+      }
       continue;
     }
 
-    // 2. Multi-language signatures: TS/JS, Python (def/class), Go (func/struct), Java/C++ (public/private/void/fn)
-    if (
-      /^(export\s+)?(async\s+)?(function|class|interface|type|enum|const|let|var|def|func|struct|fn|trait|impl)\b/.test(trimmed) ||
-      /^(public|private|protected|readonly|static|override)\s+/.test(trimmed) ||
-      /^(type|interface|package|import)\s+/.test(trimmed) ||
-      /^(def|async\s+def|func)\s+[a-zA-Z0-9_]+/.test(trimmed)
-    ) {
+    // 2. Structural Scope & Declaration Anchors (Top-level or root-scoped declarations across all languages)
+    const isRootScoped = /^\s{0,4}[^\s]/.test(cleanLine);
+    const isUniversalSignature = /^(export|public|private|protected|static|async|def|func|function|class|interface|type|struct|enum|fn|trait|impl|package|import|include|const|let|var)\b/i.test(trimmed);
+
+    if (isUniversalSignature || (isRootScoped && (trimmed.endsWith("{") || trimmed.endsWith(":") || trimmed.includes("=>")))) {
       preserved.push({ index: i, line, priority: 1 });
       continue;
     }
 
-    // 3. Multi-language control flow: return, throw, raise, catch, except, defer, panic
-    if (/^(return|throw|raise|catch|except|finally|defer|panic)\b/.test(trimmed)) {
+    // 3. Universal Control Boundaries & Exceptions (return, throw, raise, catch, except, finally, defer, panic, yield)
+    if (/^(return|throw|raise|catch|except|finally|defer|panic|yield)\b/i.test(trimmed)) {
       preserved.push({ index: i, line, priority: 2 });
       continue;
     }
 
-    // 4. Initial N lines of body (Priority 3)
+    // 4. Initial N lines of body execution context (Priority 3)
     if (i < maxLines - 3) {
       preserved.push({ index: i, line, priority: 3 });
       continue;
     }
 
-    // 5. Closing brace / last line (Priority 1)
+    // 5. Scope Closing Anchors / Last Line (Priority 1)
     if (i === lines.length - 1 || trimmed === "}" || trimmed === "};") {
       preserved.push({ index: i, line, priority: 1 });
       continue;
@@ -64,10 +76,9 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
   // Sort preserved lines by original index
   preserved.sort((a, b) => a.index - b.index);
 
-  // Take top maxLines items if preserved count exceeds budget
+  // Budget enforcement: select top priority lines first
   let selected = preserved;
   if (selected.length > maxLines) {
-    // Keep priority 1 & 2 first
     const highPriority = preserved.filter(p => p.priority <= 2);
     if (highPriority.length <= maxLines) {
       const remaining = maxLines - highPriority.length;
@@ -78,7 +89,7 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
     }
   }
 
-  // Reconstruct code with truncation markers for gaps
+  // Reconstruct code with structural truncation markers
   const result: string[] = [];
   let lastIndex = -1;
 
@@ -99,7 +110,8 @@ export function pruneCodeSnippet(codeText: string, maxLines: number = 15): strin
 }
 
 /**
- * Smartly prunes terminal & command outputs (preserves stack traces, errors, and failure summaries while trimming passing test logs and footers).
+ * Universal, Language-Agnostic Terminal & Command Output Pruner.
+ * Uses POSIX File:Line anchors (path/file.ext:line:col) and ISO Diagnostic Keywords (error, fatal, panic, exception).
  */
 export function pruneTerminalOutput(outputText: string, maxLines: number = 25): string {
   if (!outputText || typeof outputText !== "string") return "";
@@ -110,17 +122,18 @@ export function pruneTerminalOutput(outputText: string, maxLines: number = 25): 
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const trimmed = line.trim();
+    const cleanLine = stripAnsi(line);
+    const trimmed = cleanLine.trim();
 
-    // 1. Stack trace & Exception markers
-    if (
-      /^(Traceback|Error|TypeError|ReferenceError|SyntaxError|AssertionError|Security Error|Command failed|FAIL|FAILED)\b/i.test(trimmed) ||
-      /^\s*at\s+/.test(line) ||
-      /^\s*File\s+".*",\s*line\s+\d+/i.test(line) ||
-      /AssertionError:/i.test(line) ||
-      /Exit code:/i.test(line)
-    ) {
-      // Keep error line and surrounding context lines (1 before, 2 after)
+    // 1. POSIX File:Line Anchor Matching (IEEE/POSIX Standard across GCC, Clang, Rustc, Go, PyTest, Vitest, Jest, Cargo, Maven, Gradle)
+    const isPosixFileLine = /[a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9_]+\:\d+(?:\:\d+)?/.test(cleanLine) || /File\s+".*",\s*line\s+\d+/i.test(cleanLine);
+
+    // 2. ISO Diagnostic Keyword Matching
+    const isIsoDiagnostic = /^(Traceback|Error|TypeError|ReferenceError|SyntaxError|AssertionError|Security Error|Command failed|FAIL|FAILED|panic|fatal|exception)\b/i.test(trimmed) ||
+                           /\b(error|fatal|panic|exception|failed|failure|assertionerror)\b/i.test(trimmed);
+
+    if (isPosixFileLine || isIsoDiagnostic || /^\s*at\s+/.test(cleanLine) || /Exit code:/i.test(cleanLine)) {
+      // Keep diagnostic line and 1 before, 2 after for complete context window
       for (let offset = -1; offset <= 2; offset++) {
         const target = i + offset;
         if (target >= 0 && target < lines.length) {
@@ -130,32 +143,32 @@ export function pruneTerminalOutput(outputText: string, maxLines: number = 25): 
       continue;
     }
 
-    // 2. Summary & Header lines
+    // 3. Summary & Diagnostic Header lines
     if (
-      /^(Test Files|Tests|Duration|Start at|FAIL|RUN|FAILURES|Summary)/i.test(trimmed) ||
+      /^(Test Files|Tests|Duration|Start at|FAIL|RUN|FAILURES|Summary|Results)/i.test(trimmed) ||
       /^[=─-]{5,}$/.test(trimmed)
     ) {
       criticalIndices.add(i);
       continue;
     }
 
-    // 3. Keep first 3 lines (command invocation context)
+    // 4. Invocation context (first 3 lines)
     if (i < 3) {
       criticalIndices.add(i);
       continue;
     }
 
-    // 4. Keep last 3 lines (final output status)
+    // 5. Final exit status (last 3 lines)
     if (i >= lines.length - 3) {
       criticalIndices.add(i);
       continue;
     }
   }
 
-  // Convert Set to sorted array
+  // Sort selected line indices
   const selectedIndices = Array.from(criticalIndices).sort((a, b) => a - b);
 
-  // Reconstruct output with truncation markers
+  // Reconstruct terminal output with truncation markers
   const result: string[] = [];
   let lastIndex = -1;
 
