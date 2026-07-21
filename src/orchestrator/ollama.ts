@@ -61,11 +61,16 @@ export async function generateChatStream(options: {
   errorContext: string;
 }): Promise<string> {
   try {
+    // Cap context size for smaller 7b/9b models to 32k to prevent context_length_exceeded OOM errors
+    const effectiveContextSize = options.modelName.includes("35b") || options.modelName.includes("70b")
+      ? options.contextSize
+      : Math.min(options.contextSize, 32768);
+
     const response = await ollama.chat({
       model: options.modelName,
       messages: options.messages,
       options: {
-        num_ctx: options.contextSize
+        num_ctx: effectiveContextSize
       },
       stream: true
     });
@@ -88,7 +93,7 @@ export async function generateChatStream(options: {
     }
   } catch (error: any) {
     if (error.message?.includes("context_length_exceeded")) {
-      throw new Error(`Ollama ${options.errorContext} bağlam boyutu aşıldı (context length exceeded). Lütfen --context parametresiyle bağlam boyutunu artırın veya --staged kullanarak daha küçük kod değişikliklerini gözden geçirin.`);
+      throw new Error(`Ollama context length exceeded for ${options.errorContext}. Please increase --context parameter or use --staged to review smaller diffs.`);
     }
     throw new Error(`Ollama ${options.errorContext.toLowerCase()} inference failed: ${error.message}`);
   }

@@ -46,9 +46,9 @@ export class McpClientHelper {
       this.isConnected = true;
     } catch (error: any) {
       if (error.code === "ENOENT" || (error.message && error.message.includes("ENOENT"))) {
-        throw new Error("MCP sunucusu 'codebase-memory-mcp' sisteminizde bulunamadı. Lütfen sunucuyu global kurduğunuzdan emin olun (npm install -g codebase-memory-mcp) veya PATH değişkenini kontrol edin.");
+        throw new Error("MCP server 'codebase-memory-mcp' was not found on your system. Please make sure codebase-memory-mcp is installed globally (npm install -g codebase-memory-mcp) or check your PATH environment variable.");
       }
-      throw new Error(`MCP sunucusuna bağlanırken hata oluştu: ${error.message}`);
+      throw new Error(`Failed to connect to MCP server: ${error.message}`);
     }
   }
 
@@ -56,8 +56,8 @@ export class McpClientHelper {
     if (!this.isConnected) return;
     try {
       await this.client.close();
-    } catch (e) {
-      // Ignore close errors
+    } catch (e: any) {
+      console.debug(`[MCP] Non-critical close error: ${e.message}`);
     }
     this.isConnected = false;
   }
