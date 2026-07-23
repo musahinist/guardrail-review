@@ -36,4 +36,52 @@ describe("Definition of Done (DoD) Engine", () => {
     const result = validateDoDCompliance(unclosedDiff, "");
     expect(result.ruleResults.find(r => r.rule.id === "DoD-3")?.status).toBe("VIOLATED");
   });
+
+  it("should detect DoD-4 violation when branch logic is added without edge-case tests", () => {
+    const branchDiffWithoutEdgeTest = `
++ export function process(items: string[]) {
++   if (items.length === 0 || items === null) {
++     throw new Error("Empty items");
++   }
++ }
++ describe("process", () => { test("happy path", () => { process(["a"]); }); });
+`;
+    const result = validateDoDCompliance(branchDiffWithoutEdgeTest, "");
+    const dod4 = result.ruleResults.find(r => r.rule.id === "DoD-4");
+    expect(dod4?.status).toBe("VIOLATED");
+    expect(dod4?.reason).toContain("boundary/edge-case");
+  });
+
+  it("should pass DoD-4 when edge-case tests exist for branch logic", () => {
+    const branchDiffWithEdgeTest = `
++ export function process(items: string[]) {
++   if (items.length === 0 || items === null) {
++     throw new Error("Empty items");
++   }
++ }
++ describe("process", () => {
++   test("handles empty array or null boundary", () => { expect(() => process([])).toThrow(); });
++ });
+`;
+    const result = validateDoDCompliance(branchDiffWithEdgeTest, "");
+    const dod4 = result.ruleResults.find(r => r.rule.id === "DoD-4");
+    expect(dod4?.status).toBe("PASSED");
+  });
+
+  it("should detect DoD-4 violation when tests exist but lack edge-case keywords", () => {
+    const diffWithTestsNoEdge = `
++ export function process(items: string[]) {
++   if (items.length === 0 || items === null) {
++     throw new Error("Generic failure");
++   }
++ }
++ describe("process", () => {
++   test("basic case", () => { expect(process(["a"])).toBeUndefined(); });
++ });
+`;
+    const result = validateDoDCompliance(diffWithTestsNoEdge, "");
+    const dod4 = result.ruleResults.find(r => r.rule.id === "DoD-4");
+    expect(dod4?.status).toBe("VIOLATED");
+    expect(dod4?.reason).toContain("boundary/edge-case");
+  });
 });

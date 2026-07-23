@@ -52,11 +52,25 @@ Follow this exact execution sequence:
 1. DOD-1 (Error Handling): Check swallowed exceptions, empty catch blocks, unhandled promise rejections.
 2. DOD-2 (Interface Stability): Check parameter consistency across caller sites.
 3. DOD-3 (Resource Cleanup): Check unclosed streams, timers, listeners, or processes.
-4. DOD-4 (Test Coverage): Verify non-trivial logic additions are accompanied by tests.
+4. DOD-4 (Test Coverage & Sufficiency): Verify non-trivial logic additions and conditional branches are accompanied by boundary & edge-case test scenarios.
 5. DOD-5 (Null & Async Safety): Check explicit await on promises and null-safe accessors.
 6. EMIT FINDINGS: Synthesize compliance observations clearly.`
   }
 ];
+
+/**
+ * Strips raw tool call outputs (Tool: ... Args: ...) and tool XML tags from final report text.
+ */
+function cleanReportOutput(text: string): string {
+  if (!text) return "";
+  // Remove XML tool call tags if any remain in text
+  let cleaned = text.replace(/<call:[^>]+>/g, "").trim();
+  // If the text starts with raw tool result markers, reject it as report text
+  if (cleaned.startsWith("Tool:") && cleaned.includes("Result:")) {
+    return "";
+  }
+  return cleaned;
+}
 
 export async function executeMultiPassReview(options: {
   diffPart: string;
@@ -112,14 +126,29 @@ export async function executeMultiPassReview(options: {
         );
         messages.push({ role: "user", content: toolResults.join("\n\n---\n\n") });
         turn++;
+        if (turn === maxTurn - 1) {
+          messages.push({ role: "user", content: "Note: This is your final turn for this pass. Do NOT invoke any tool tags (<call:... />). Write your pass review report in Markdown format now." });
+        }
       } else {
-        passOutput = response.trim();
+        passOutput = cleanReportOutput(response);
         break;
       }
     }
 
     if (!passOutput) {
-      passOutput = messages[messages.length - 1].content.trim();
+      // Find the latest assistant message that contains actual report text
+      const assistantMsgs = messages.filter((m) => m.role === "assistant");
+      for (let m = assistantMsgs.length - 1; m >= 0; m--) {
+        const candidate = cleanReportOutput(assistantMsgs[m].content);
+        if (candidate) {
+          passOutput = candidate;
+          break;
+        }
+      }
+    }
+
+    if (!passOutput) {
+      passOutput = "No issues or findings reported in this pass.";
     }
 
     passReports.push(`## ${pass.emoji} Pass ${i + 1}: ${pass.name}\n\n${passOutput}`);
@@ -194,14 +223,28 @@ Please audit and verify the draft findings. Use investigation tools to check rep
         );
         criticMessages.push({ role: "user", content: toolResults.join("\n\n---\n\n") });
         turn++;
+        if (turn === maxTurn - 1) {
+          criticMessages.push({ role: "user", content: "Note: This is your final verification turn. Do NOT invoke any tool tags (<call:... />). Write your final verified review report in Markdown format now." });
+        }
       } else {
-        verifiedReport = response.trim();
+        verifiedReport = cleanReportOutput(response);
         break;
       }
     }
 
     if (!verifiedReport) {
-      verifiedReport = criticMessages[criticMessages.length - 1].content.trim();
+      const assistantMsgs = criticMessages.filter((m) => m.role === "assistant");
+      for (let m = assistantMsgs.length - 1; m >= 0; m--) {
+        const candidate = cleanReportOutput(assistantMsgs[m].content);
+        if (candidate) {
+          verifiedReport = candidate;
+          break;
+        }
+      }
+    }
+
+    if (!verifiedReport) {
+      verifiedReport = draftReportText;
     }
   } catch (e: any) {
     console.warn(`[Critic Filter] Warning: Pass 4 filter error: ${e.message}. Falling back to draft report.`);

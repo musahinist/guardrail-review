@@ -46,16 +46,36 @@ export const DEFAULT_DOD_RULES: DodRule[] = [
   },
   {
     id: "DoD-4",
-    name: "Test Coverage",
+    name: "Test Coverage & Sufficiency",
     category: "Test Coverage",
-    description: "New features or significant logic changes require corresponding unit or integration test cases.",
+    description: "New features, significant logic changes, and conditional branches require adequate unit tests covering boundary & edge-case scenarios.",
     checkFn: (diffText: string) => {
       const isNewModuleFile = /diff --git a\/.* b\//.test(diffText) && /new file mode/.test(diffText);
       const addsLogic = /export\s+(async\s+)?(function|class|const|interface|type|enum|let|var)\b|def\s+[a-zA-Z0-9_]+\s*\(|func\s+[a-zA-Z0-9_]+\s*\(/;
       const addsTest = /(\.test\.|\.spec\.|_test\.py|_test\.go|Test\.java|test\(|describe\(|def test_|func Test)/;
+      
       if (isNewModuleFile && addsLogic.test(diffText) && !addsTest.test(diffText)) {
         return { violated: true, reason: "New exported module/class/function added without accompanying test files." };
       }
+
+      // Edge-Case Sufficiency Check: detect new conditional branch logic (null/nil, empty array/str, throw/except)
+      const addsBranchLogic = /(if\s*\(.*(null|undefined|length === 0|!|err != nil)|if\s+.*is\s+None:|except\s+|catch\s*\(|throw\s+new\s+Error|raise\s+[a-zA-Z0-9_]+)/i;
+      const testMatchIndex = diffText.search(/(\.test\.|\.spec\.|_test\.py|_test\.go|Test\.java|test\(|describe\(|def test_|func Test)/);
+
+      if (addsBranchLogic.test(diffText)) {
+        if (!addsTest.test(diffText)) {
+          return { violated: true, reason: "New conditional branch logic added without accompanying test file or test block." };
+        }
+        
+        // Inspect only the test code portion of the diff for edge-case keywords
+        const testPortion = testMatchIndex !== -1 ? diffText.slice(testMatchIndex) : "";
+        const hasEdgeCaseTest = /(\b(empty|null|undefined|invalid|error|exception|boundary|edge|zero|fail|reject)\b|toThrow|toRejection|expect_raises|assertRaises)/i;
+        
+        if (!hasEdgeCaseTest.test(testPortion)) {
+          return { violated: true, reason: "New conditional branch or edge-case logic added, but test cases lack explicit boundary/edge-case scenario coverage." };
+        }
+      }
+
       return { violated: false };
     }
   },
