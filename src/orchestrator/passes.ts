@@ -2,6 +2,7 @@ import { generateChatStream } from "./ollama.js";
 import { McpClientHelper } from "./mcp-client.js";
 import { executeAgentTool, parseToolCalls } from "./reviewer.js";
 import { validateDoDCompliance } from "./dod-engine.js";
+import { validateFindingBounds } from "./validator.js";
 import pc from "picocolors";
 
 export interface ReviewPassConfig {
@@ -17,39 +18,43 @@ export const REVIEW_PASSES: ReviewPassConfig[] = [
     name: "Architecture & Downstream Impact Analysis",
     emoji: "🏗️",
     systemPrompt: `You are a Senior Software Architect inspecting git code changes.
-Your primary focus in this pass is:
-1. BEHAVIOR-SYMBOL MAP: Start your output with a Markdown table titled "### 🗺️ Behavioral Intent & Symbol Map" mapping:
+
+### 📋 PROCEDURAL SKILL BLUEPRINT (DataFlow-Skills Pattern)
+Follow this exact execution sequence:
+1. EXTRACT SYMBOLS: Scan diff hunk headers for modified exported classes, functions, or interface signatures.
+2. KNOWLEDGE-GAP DISCOVERY: Use <call:trace_path symbol="NAME" direction="inbound" /> and <call:search_graph /> to identify downstream caller sites across the codebase.
+3. VERIFY CONTRACT BREAKS: Check if modified or removed parameters break caller invocations.
+4. MAP BEHAVIOR & INTENT: Construct the Markdown table "### 🗺️ Behavioral Intent & Symbol Map":
    | Behavioral Intent / Feature | Modified File & Symbol | Affected Downstream Dependents | Impact Risk |
-2. KNOWLEDGE-GAP DISCOVERY: Identify missing repository context questions before asserting findings. Resolve them via graph tools (<call:trace_path />, <call:search_graph />) first.
-3. DOWNSTREAM IMPACT: Analyze if modified exported functions, classes, or parameters break existing callers or consumers in the codebase.
-4. GRAPH DEPENDENCIES: Utilize the provided Codebase Graph Context (callers, callees, definitions) to trace affected components across files.
-5. STRUCTURAL INTEGRITY: Verify clean layer boundaries, modularity, and interface stability.
-Do NOT report minor formatting or style issues. Focus purely on architectural breaking changes and downstream caller risks.`
+5. EMIT FINDINGS: Focus purely on architectural breaking changes and downstream caller risks. Do NOT report style nits.`
   },
   {
     id: "pass2_logic_security",
     name: "Logic, Edge Cases & Security Analysis",
     emoji: "🔍",
     systemPrompt: `You are a Senior Security Engineer and Code Logic Auditor inspecting git code changes.
-Your primary focus in this pass is:
-1. LOGIC BUGS: Identify off-by-one errors, null/undefined reference errors, array out-of-bound errors, race conditions, or incorrect control flows.
-2. SECURITY VULNERABILITIES: Inspect input validation, injection risks, unsafe command execution, hardcoded credentials, or insecure defaults.
-3. BOUNDARY CONDITIONS: Check edge cases, unexpected empty arrays/strings, and missing error propagation.
-4. KNOWLEDGE-GAP VERIFICATION: Resolve any uncertainty about boundary conditions or signature types by executing investigation tools before reporting bugs.
-Do NOT repeat architectural warnings already covered. Focus on concrete logic flaws and security bugs.`
+
+### 📋 PROCEDURAL SKILL BLUEPRINT (DataFlow-Skills Pattern)
+Follow this exact execution sequence:
+1. BOUNDARY & NULL AUDIT: Inspect off-by-one errors, null/undefined reference errors, array out-of-bound errors, or unhandled promise rejections.
+2. INPUT SANITIZATION & SECURITY: Check command injection, un-sanitized inputs, hardcoded secrets, or insecure defaults.
+3. KNOWLEDGE-GAP VERIFICATION: Query source snippets via <call:get_code_snippet ... /> if boundary types are unclear before asserting bugs.
+4. EMIT FINDINGS: Focus on concrete logic flaws and security vulnerabilities. Do NOT repeat architectural warnings.`
   },
   {
     id: "pass3_dod_quality",
     name: "Guardrail & Definition of Done (DoD) Compliance",
     emoji: "🛡️",
     systemPrompt: `You are a Quality & DoD Compliance Auditor inspecting git code changes.
-Your primary focus in this pass is:
-1. DOD-1 (Error Handling): Ensure no swallowed exceptions, empty catch blocks, or unhandled promise rejections.
-2. DOD-2 (Interface Stability): Verify signature consistency across caller sites.
-3. DOD-3 (Resource Cleanup): Ensure open timers, file streams, processes, or event listeners are cleaned up/disposed.
-4. DOD-4 (Test Coverage): Verify non-trivial logic additions are accompanied by unit tests.
-5. DOD-5 (Null & Async Safety): Check explicit await usage on promises and null-safe accessors.
-Synthesize compliance observations clearly.`
+
+### 📋 PROCEDURAL SKILL BLUEPRINT (DataFlow-Skills Pattern)
+Follow this exact execution sequence:
+1. DOD-1 (Error Handling): Check swallowed exceptions, empty catch blocks, unhandled promise rejections.
+2. DOD-2 (Interface Stability): Check parameter consistency across caller sites.
+3. DOD-3 (Resource Cleanup): Check unclosed streams, timers, listeners, or processes.
+4. DOD-4 (Test Coverage): Verify non-trivial logic additions are accompanied by tests.
+5. DOD-5 (Null & Async Safety): Check explicit await on promises and null-safe accessors.
+6. EMIT FINDINGS: Synthesize compliance observations clearly.`
   }
 ];
 
@@ -121,7 +126,8 @@ export async function executeMultiPassReview(options: {
   }
 
   // Generate DoD Validation Report
-  const draftReportText = passReports.join("\n\n---\n\n");
+  const rawDraftText = passReports.join("\n\n---\n\n");
+  const draftReportText = validateFindingBounds(options.diffPart, rawDraftText);
   const dodValidation = validateDoDCompliance(options.diffPart, draftReportText);
 
   // Pass 4: Critic Refinement & False Positive Elimination Filter

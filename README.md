@@ -116,4 +116,10 @@ This project's architecture is built directly on empirical software engineering 
    * **arXiv:** [`2607.11111`](https://arxiv.org/abs/2607.11111)
    * **Key Takeaway & Integration:** Establishes the *Know Before Fix* framework, proving that explicit knowledge-gap identification (QA-driven exploration) prior to patch generation eliminates hallucinated assumptions. This powers our **Knowledge-Gap Discovery** instructions in Pass 1 and Pass 2, forcing the LLM to query codebase graph tools (`trace_path`, `search_graph`) to resolve uncertainties before stating findings.
 
+8. **DataFlow-Harness: A Grounded Code-Agent Platform for Constructing Editable LLM Data Pipelines**
+   * **Authors:** Wentao Zhang et al. (*Peking University / IAAR, July 2026*)
+   * **arXiv:** [`2607.16617`](https://arxiv.org/abs/2607.16617)
+   * **Key Takeaway & Integration:** Proves that grounding agent execution with **Procedural Skill Blueprints** and a **Request-Validate-Commit protocol** reduces LLM token costs by 72.5% and latency by 49.9% while maintaining 93.3% pass rates. This directly powers our **Procedural Skill Blueprints** in `passes.ts` and our **Mediated Validation Layer** (`validator.ts`) to eliminate false-positive line references outside Git diff bounds.
+
+
 
